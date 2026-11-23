@@ -94,6 +94,7 @@ builder.Services.AddSingleton<ModelUsageService>();
 builder.Services.AddScoped<ChatHistoryService>();
 builder.Services.AddSingleton<BackupService>();
 builder.Services.AddSingleton<OpmlService>();
+builder.Services.AddSingleton<ReadItLaterImportService>();
 builder.Services.AddSingleton<SourceHealthService>();
 builder.Services.AddSingleton<ContentExtractorService>();
 builder.Services.AddSingleton<FeedDiscoveryService>();
@@ -571,6 +572,38 @@ app.MapMethods("/fever/", new[] { "GET", "POST" }, async (HttpRequest request, F
 
     var response = await fever.BuildResponseAsync(userKey, request.Query, form);
     return Results.Json(response);
+});
+
+// Quick capture: a bookmarklet dragged from Settings saves the current page to the Reading List from the page
+// itself, no need to open AiPulse first. Anonymous at the ASP.NET Core level like Fever/WebSub above (a
+// bookmarklet runs on an arbitrary third-party page, so it can't send our login cookie) - auth is the capture
+// key in the query string, the same trust model as a password-reset link. Opens as a popup (window.open from the
+// bookmarklet), so the response is a tiny self-closing HTML page rather than JSON.
+app.MapGet("/capture", (HttpRequest request, IWebHostEnvironment env, SiteProfileService site) =>
+{
+    var key = request.Query["key"].ToString();
+    var url = request.Query["url"].ToString();
+    var title = request.Query["title"].ToString();
+
+    var userKey = ReadingStateService.FindUserKeyByCaptureKey(env, key);
+    string message;
+    if (userKey is null)
+        message = "This capture link is not valid any more. Set it up again in Settings.";
+    else if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        message = "That doesn't look like a web page link.";
+    else
+        message = ReadingStateService.AddExternalBookmarkForUserKey(env, userKey, string.IsNullOrWhiteSpace(title) ? uri.ToString() : title, uri.ToString())
+            ? "Saved to your Reading List."
+            : "Already in your Reading List.";
+
+    var html = $$"""
+        <!doctype html><html><head><meta charset="utf-8"><title>{{site.Name}} capture</title>
+        <meta name="robots" content="noindex, nofollow">
+        <style>body{font:15px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#111;color:#eee;text-align:center;padding:0 16px}</style>
+        </head><body><div><p>{{System.Net.WebUtility.HtmlEncode(message)}}</p><p><button onclick="window.close()" style="padding:6px 14px">Close</button></p></div>
+        <script>setTimeout(function(){window.close();}, 2000);</script></body></html>
+        """;
+    return Results.Content(html, "text/html");
 });
 
 app.MapPublicApi(); // read-only JSON API under /api/v1 (Services/Api, docs at /developers)

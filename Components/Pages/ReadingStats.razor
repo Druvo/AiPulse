@@ -7,6 +7,7 @@
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @inject CommentService CommentsSvc
+@inject ReadItLaterImportService ReadItLater
 
 <PageTitle>@Site.Name · Reading Stats</PageTitle>
 
@@ -210,9 +211,28 @@ else
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <h4 class="mb-0"><Icon Name="bookmark" Size="20" /> Reading List</h4>
-    <button class="btn btn-success btn-sm" @onclick="ExportNow"><Icon Name="download" Size="14" /> Export to Obsidian</button>
+    <div class="d-flex gap-2">
+        <label class="btn btn-outline-secondary btn-sm file-btn @(_importing ? "disabled" : "")" for="ril-file">
+            <Icon Name="arrow-up" Size="14" /> Import bookmarks
+        </label>
+        <InputFile id="ril-file" OnChange="HandleImportFileSelected" accept=".html,.htm" class="visually-hidden" disabled="@_importing" />
+        <button class="btn btn-success btn-sm" @onclick="ExportNow"><Icon Name="download" Size="14" /> Export to Obsidian</button>
+    </div>
 </div>
-<p class="text-muted small">Articles you saved from the News Feed. They persist across restarts.</p>
+<p class="text-muted small">
+    Articles you saved from the News Feed. They persist across restarts.
+    Already using Pocket, Instapaper, Pinboard or your browser's own bookmarks? Export that as an HTML file and import it here.
+</p>
+@if (_importResult is { } ir)
+{
+    <div class="alert @(ir.Invalid > 0 ? "alert-warning" : "alert-success") py-2 small" role="status">
+        Import: added @ir.Added link(s)@(ir.Skipped > 0 ? $", skipped {ir.Skipped} already saved" : "").
+        @if (ir.Invalid > 0)
+        {
+            <text> @ir.Invalid entr@(ir.Invalid == 1 ? "y" : "ies") weren't a usable web link and were skipped.</text>
+        }
+    </div>
+}
 @{
     var allBookmarks = Reading.Bookmarks;
     var savedItems = FilteredBookmarks(allBookmarks);
@@ -490,6 +510,25 @@ else
             Reading.ToggleBookmark(ToFeedItem(b));
             await InvokeAsync(StateHasChanged);
         });
+    }
+
+    private bool _importing;
+    private ReadItLaterImportService.ImportResult? _importResult;
+
+    /// <summary>Netscape Bookmark File Format import (Pocket/Instapaper/Pinboard/browser exports all use it) - see ReadItLaterImportService.</summary>
+    private async Task HandleImportFileSelected(InputFileChangeEventArgs e)
+    {
+        _importing = true;
+        _importResult = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 20 * 1024 * 1024);
+            _importResult = await ReadItLater.ImportAsync(stream, Reading);
+        }
+        finally
+        {
+            _importing = false;
+        }
     }
 
     /// <summary>Adapts a saved BookmarkItem to a FeedItem so it can render through the shared FeedItemCard.</summary>

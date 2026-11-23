@@ -164,6 +164,13 @@ public sealed class ReadingState
     /// needs to compare against on each request.
     /// </summary>
     public string? FeverApiKey { get; set; }
+
+    /// <summary>
+    /// Opaque random token for the "quick capture" bookmarklet (save any page to the Reading List without opening
+    /// AiPulse first). Unlike <see cref="FeverApiKey"/> this isn't derived from a user-chosen password - there's
+    /// nothing for the user to remember, so it's just generated and stored as-is, like an API token's secret.
+    /// </summary>
+    public string? CaptureKey { get; set; }
 }
 
 /// <summary>A notification alert raised when a watched/important item appears in the feed.</summary>

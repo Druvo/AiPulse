@@ -756,13 +756,28 @@ Status tags: ✅ done · 🟢 fits philosophy, no AI needed · 🟡 needs a desi
   `ReturnUrl` default, the OAuth callback's fallback, the sidebar's Dashboard link, the two "Back to
   Dashboard" links, Help.razor's references) was updated to point at `/dashboard` instead of `/`.
 
+- Read-it-later import, the other half of the integration this file used to flag as a 🟡 open decision:
+  `ReadItLaterImportService` parses the Netscape Bookmark File Format - the one HTML export format Pocket,
+  Instapaper, Pinboard and every browser's own "export bookmarks" all produce - so one importer covers
+  switching from any of them without a per-service API integration (most of which need the user to register
+  an app/API key first, at odds with this app's no-external-account stance). Reading Stats' Reading List
+  gained an "Import bookmarks" file button next to the existing "Export to Obsidian" one; `ReadingStateService`
+  gained `AddExternalBookmark` for links that aren't necessarily in AiPulse's own feed history, used by the
+  importer and by the capture bookmarklet below. Re-importing the same export file is a safe no-op (dedup by
+  link). Verified live and with unit tests: entity-decoded titles, comma-separated `TAGS` attribute, `ADD_DATE`
+  preserved as the saved-at timestamp, non-`http(s)` hrefs (e.g. a stray `javascript:` bookmarklet entry)
+  rejected rather than silently imported.
+- Quick capture bookmarklet: a per-user capture key (Settings > Integrations, next to the Fever API card) backs
+  a drag-to-bookmarks-bar link that saves whatever page you're on to the Reading List without opening AiPulse
+  first - a `window.open` popup to a new anonymous `/capture` endpoint (same trust model as the existing Fever/
+  WebSub endpoints: unauthenticated at the ASP.NET Core level since a bookmarklet on a third-party page can't
+  send our cookie, the capture key in the query string is the real auth, same as a password-reset link).
+  Re-clicking it on an already-saved page is a no-op ("Already in your Reading List"), and an invalid/reset key
+  shows a plain message pointing back to Settings instead of silently failing. Verified live end to end (a
+  fresh key, a successful capture, a repeat capture, and a revoked key all behaved correctly) plus unit tests
+  for the key lifecycle.
+
 ---
-
-## 🟡 Valuable, needs a design decision
-
-| Idea | Source | The decision |
-|---|---|---|
-| **Read-it-later integrations** (Pocket/Instapaper-style export) | NewsBlur, FreshRSS | Obsidian export already covers one destination; decide if others are worth the integration surface. |
 
 ## 🔴 Conflicts with "no AI" positioning (not recommended, listed for completeness)
 

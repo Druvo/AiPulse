@@ -429,6 +429,30 @@
             </div>
 
             <div class="set-card">
+                <h3 class="set-title"><Icon Name="bookmark" Size="16" /> Quick capture (bookmarklet)</h3>
+                <p class="set-help">
+                    Save any page to your Reading List straight from that page - no need to open @Site.Name first.
+                    @if (Reading.CaptureKey is not null)
+                    {
+                        <span class="status-chip chip-ok ms-1">enabled</span>
+                    }
+                </p>
+                @if (Reading.CaptureKey is null)
+                {
+                    <button class="btn btn-primary" @onclick="GenerateCaptureKey">Set up quick capture</button>
+                }
+                else
+                {
+                    <p class="mb-1">
+                        Drag this link to your bookmarks bar, then click it on any page you want to save:
+                    </p>
+                    <p><a class="btn btn-outline-primary" href="@CaptureBookmarklet"><Icon Name="bookmark" Size="14" /> Save to @Site.Name</a></p>
+                    <p class="set-help mb-1">Anyone who has this exact link can save pages as you - don't share it or post it publicly.</p>
+                    <button class="btn btn-sm btn-outline-danger" type="button" @onclick="RevokeCaptureKey">Reset capture link</button>
+                }
+            </div>
+
+            <div class="set-card">
                 <h3 class="set-title"><Icon Name="download" Size="16" /> Export to Obsidian</h3>
                 <p class="set-help">Folder to write <code>AiPulse Reading List.md</code> into. Point this at your Obsidian vault to export there.</p>
                 <div class="input-group add-row">
@@ -892,6 +916,29 @@
         _feverPassword = "";
         _feverSaved = true;
         Toasts.Show("Fever API password saved.");
+    }
+
+    private string CaptureBookmarklet
+    {
+        get
+        {
+            var captureUrl = $"{Nav.BaseUri.TrimEnd('/')}/capture";
+            var js = $"(function(){{var u=encodeURIComponent(location.href),t=encodeURIComponent(document.title);" +
+                     $"window.open('{captureUrl}?key={Reading.CaptureKey}&url='+u+'&title='+t,'{Site.Name.ToLowerInvariant()}capture','width=380,height=180');}})();";
+            return "javascript:" + js;
+        }
+    }
+
+    private void GenerateCaptureKey()
+    {
+        Reading.GenerateCaptureKey();
+        Toasts.Show("Quick capture is set up - drag the link to your bookmarks bar.");
+    }
+
+    private void RevokeCaptureKey()
+    {
+        Reading.ClearCaptureKey();
+        Toasts.Show("Capture link reset. The old bookmarklet no longer works.");
     }
 
     private void SaveWebhook()
