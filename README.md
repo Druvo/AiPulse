@@ -1,5 +1,6 @@
 # ⚡ AiPulse
 
+[![CI](https://github.com/Druvo/AiPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/Druvo/AiPulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![.NET 8](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-%E2%9C%93-brightgreen)](#-quick-start)
@@ -13,13 +14,9 @@ It aggregates a configurable list of RSS/Atom sources (about 200 are seeded; you
 
 **[Live demo →](https://aipulse.druvium.xyz/)**
 
-<!--
-  Screenshots: drop 2-3 PNGs into docs/screenshots/ (dark mode looks best) and reference them here, e.g.:
-  ![Dashboard](docs/screenshots/dashboard.png)
-  ![News Feed - Grid view](docs/screenshots/news-grid.png)
-  ![Timeline heatmap](docs/screenshots/timeline.png)
-  A repo with real screenshots converts far better on GitHub/socials than one without.
--->
+| Dashboard | News Feed | Learning Hub |
+|---|---|---|
+| ![Dashboard](docs/screenshots/dashboard.jpg) | ![News Feed - Grid view](docs/screenshots/news-grid.jpg) | ![Learning Hub](docs/screenshots/learning-hub.jpg) |
 
 ---
 
