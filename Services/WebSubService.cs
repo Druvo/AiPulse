@@ -9,7 +9,7 @@ namespace AiPulse.Services;
 public sealed class WebSubOptions
 {
     /// <summary>
-    /// The public URL this app is reachable at (e.g. https://aipulse.druvium.xyz), used to build the hub
+    /// The public URL this app is reachable at (e.g. https://aipulse.rnd.place), used to build the hub
     /// callback URL. Empty/unset = WebSub is fully disabled - a hub can't call back to "localhost".
     /// </summary>
     public string? PublicBaseUrl { get; set; }

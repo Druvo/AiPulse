@@ -62,7 +62,7 @@ pipeline {
             echo 'AiPulse deployment FAILED! Backup at /tmp/aipulse-backup-${BUILD_ID}.tar.gz on corex'
         }
         success {
-            echo 'AiPulse deployed to https://aipulse.druvium.xyz'
+            echo 'AiPulse deployed to https://aipulse.rnd.place'
         }
     }
 }

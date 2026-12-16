@@ -12,7 +12,7 @@ It aggregates a configurable list of RSS/Atom sources (about 200 are seeded; you
 
 > Built with ASP.NET Core + Blazor (Server interactivity), targeting .NET 8. MIT licensed.
 
-**[Live demo →](https://aipulse.druvium.xyz/)**
+**[Live demo →](https://aipulse.rnd.place/)**
 
 | Dashboard | News Feed | Learning Hub |
 |---|---|---|
