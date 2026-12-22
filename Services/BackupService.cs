@@ -8,6 +8,7 @@ namespace AiPulse.Services;
 /// </summary>
 public sealed class BackupService
 {
+    private const string DbFileName = "aipulse.db";
     private readonly string _appDataDir;
 
     public BackupService(IWebHostEnvironment env)
@@ -18,20 +19,55 @@ public sealed class BackupService
     public byte[] CreateBackupZip()
     {
         using var ms = new MemoryStream();
-        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        WriteBackupZip(ms);
+        return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Writes the backup straight to <paramref name="output"/> (e.g. the HTTP response) so a large App_Data is never held in memory.
+    /// The SQLite database is copied with SQLite's own online-backup API into a temp file first: copying the live file can tear
+    /// (pages still in the -wal), so the -wal/-shm sidecars are skipped and the snapshot is consistent on its own.
+    /// NOTE: the archive deliberately contains jwt.key and the data-protection keys - without them a restored instance could not
+    /// read 2FA secrets or keep sessions - so treat a backup like a password store.
+    /// </summary>
+    public void WriteBackupZip(Stream output)
+    {
+        var dbFile = Path.Combine(_appDataDir, DbFileName);
+        string? snapshot = null;
+        try
         {
+            if (File.Exists(dbFile))
+            {
+                snapshot = Path.Combine(Path.GetTempPath(), $"aipulse-snapshot-{Guid.NewGuid():N}.db");
+                using var source = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbFile};Mode=ReadOnly");
+                using var target = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={snapshot}");
+                source.Open();
+                target.Open();
+                source.BackupDatabase(target);
+            }
+
+            using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
             foreach (var file in Directory.EnumerateFiles(_appDataDir, "*", SearchOption.AllDirectories))
             {
-                var relativePath = Path.GetRelativePath(_appDataDir, file);
-                var entry = zip.CreateEntry(relativePath.Replace('\\', '/'), CompressionLevel.Optimal);
+                var relativePath = Path.GetRelativePath(_appDataDir, file).Replace('\\', '/');
+                if (relativePath is DbFileName + "-wal" or DbFileName + "-shm") continue;
+
+                var entry = zip.CreateEntry(relativePath, CompressionLevel.Optimal);
                 using var entryStream = entry.Open();
-                // The SQLite DB can be briefly held open (read/write) by the app itself - CreateEntryFromFile's
-                // default sharing is too restrictive for that, so open it manually with a permissive share mode.
-                using var sourceStream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var path = relativePath == DbFileName && snapshot is not null ? snapshot : file;
+                // Other files can be briefly held open by the app itself, so open with a permissive share mode.
+                using var sourceStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 sourceStream.CopyTo(entryStream);
             }
         }
-        return ms.ToArray();
+        finally
+        {
+            if (snapshot is not null)
+            {
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+                try { File.Delete(snapshot); } catch (IOException) { /* temp file, best effort */ }
+            }
+        }
     }
 
     public async Task RestoreFromZipAsync(Stream zipStream)

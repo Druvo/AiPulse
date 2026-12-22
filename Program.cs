@@ -470,8 +470,20 @@ if (app.Environment.IsDevelopment())
 // Backup/restore App_Data (sources, bookmarks, chat history, feed history) as a single zip.
 app.MapGet("/backup/download", (BackupService backup) =>
 {
-    var bytes = backup.CreateBackupZip();
-    return Results.File(bytes, "application/zip", $"aipulse-backup-{DateTime.Now:yyyy-MM-dd}.zip");
+    // Built in a self-deleting temp file and streamed from disk, so a large App_Data is never held in memory (and the response
+    // stream, which forbids synchronous writes, is only ever read into).
+    var tmp = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+    try
+    {
+        backup.WriteBackupZip(tmp);
+        tmp.Position = 0;
+    }
+    catch
+    {
+        tmp.Dispose();
+        throw;
+    }
+    return Results.File(tmp, "application/zip", $"aipulse-backup-{DateTime.Now:yyyy-MM-dd}.zip");
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
 app.MapPost("/backup/restore", async (HttpRequest request, BackupService backup) =>

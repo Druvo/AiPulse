@@ -284,11 +284,20 @@
                 <h2 class="tile-title">@w.Title</h2>
                 @if (w.Type == "Iframe")
                 {
-                    <iframe src="@w.Content" class="dashboard-widget-frame" title="@w.Title" sandbox="allow-scripts allow-same-origin allow-popups"></iframe>
+                    @if (Uri.TryCreate(w.Content, UriKind.Absolute, out var frameUri) && frameUri.Scheme is "http" or "https")
+                    {
+                        @* No allow-same-origin: with it, a same-origin page could remove its own sandbox. Embeds that need cookies/storage must be hosted elsewhere. *@
+                        <iframe src="@frameUri.AbsoluteUri" class="dashboard-widget-frame" title="@w.Title" sandbox="allow-scripts allow-popups" referrerpolicy="no-referrer" loading="lazy"></iframe>
+                    }
+                    else
+                    {
+                        <p class="text-muted small mb-0">This widget's address is not a valid http(s) URL.</p>
+                    }
                 }
                 else
                 {
-                    <div>@((MarkupString)w.Content)</div>
+                    @* Same allow-list sanitizer the reader view uses: no scripts, event handlers or javascript: links. *@
+                    <div>@((MarkupString)AiPulse.Services.Productivity.ReaderSanitizer.Sanitize(w.Content))</div>
                 }
             </div>
         </section>

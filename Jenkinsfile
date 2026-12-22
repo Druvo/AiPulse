@@ -24,7 +24,7 @@ pipeline {
         stage('Backup on Corex') {
             steps {
                 sshagent(['corex-ssh']) {
-                    bat 'ssh -o StrictHostKeyChecking=no %REMOTE_USER%@%REMOTE_HOST% "sudo tar czf /tmp/aipulse-backup-%BUILD_ID%.tar.gz -C /opt aipulse 2>/dev/null || true"'
+                    bat 'ssh -o StrictHostKeyChecking=accept-new %REMOTE_USER%@%REMOTE_HOST% "sudo tar czf /tmp/aipulse-backup-%BUILD_ID%.tar.gz -C /opt aipulse 2>/dev/null || true"'
                 }
             }
         }
@@ -32,9 +32,9 @@ pipeline {
         stage('Deploy to Corex') {
             steps {
                 sshagent(['corex-ssh']) {
-                    bat 'ssh -o StrictHostKeyChecking=no %REMOTE_USER%@%REMOTE_HOST% "mkdir -p /tmp/aipulse-deploy"'
-                    bat 'scp -o StrictHostKeyChecking=no -r publish/. %REMOTE_USER%@%REMOTE_HOST%:/tmp/aipulse-deploy/'
-                    bat 'ssh -o StrictHostKeyChecking=no %REMOTE_USER%@%REMOTE_HOST% "sudo mkdir -p %REMOTE_PATH% && sudo cp -r /tmp/aipulse-deploy/. %REMOTE_PATH%/ && rm -rf /tmp/aipulse-deploy"'
+                    bat 'ssh -o StrictHostKeyChecking=accept-new %REMOTE_USER%@%REMOTE_HOST% "mkdir -p /tmp/aipulse-deploy"'
+                    bat 'scp -o StrictHostKeyChecking=accept-new -r publish/. %REMOTE_USER%@%REMOTE_HOST%:/tmp/aipulse-deploy/'
+                    bat 'ssh -o StrictHostKeyChecking=accept-new %REMOTE_USER%@%REMOTE_HOST% "sudo mkdir -p %REMOTE_PATH% && ( [ -f %REMOTE_PATH%/appsettings.json ] && rm -f /tmp/aipulse-deploy/appsettings.json || true ) && sudo cp -r /tmp/aipulse-deploy/. %REMOTE_PATH%/ && rm -rf /tmp/aipulse-deploy"'
                 }
             }
         }
@@ -42,8 +42,8 @@ pipeline {
         stage('Restart Service') {
             steps {
                 sshagent(['corex-ssh']) {
-                    bat 'ssh -o StrictHostKeyChecking=no %REMOTE_USER%@%REMOTE_HOST% "sudo systemctl restart %SERVICE_NAME%"'
-                    bat 'ssh -o StrictHostKeyChecking=no %REMOTE_USER%@%REMOTE_HOST% "sleep 5 && sudo systemctl is-active %SERVICE_NAME%"'
+                    bat 'ssh -o StrictHostKeyChecking=accept-new %REMOTE_USER%@%REMOTE_HOST% "sudo systemctl restart %SERVICE_NAME%"'
+                    bat 'ssh -o StrictHostKeyChecking=accept-new %REMOTE_USER%@%REMOTE_HOST% "sleep 5 && sudo systemctl is-active %SERVICE_NAME%"'
                 }
             }
         }
@@ -51,7 +51,7 @@ pipeline {
         stage('Verify') {
             steps {
                 sshagent(['corex-ssh']) {
-                    bat 'ssh -o StrictHostKeyChecking=no %REMOTE_USER%@%REMOTE_HOST% "sleep 10 && curl -s -o /dev/null -w HTTP_STATUS:%%{http_code} http://localhost:5257/ || echo HTTP_STATUS:STARTING"'
+                    bat 'ssh -o StrictHostKeyChecking=accept-new %REMOTE_USER%@%REMOTE_HOST% "sleep 10 && curl -s -o /dev/null -w HTTP_STATUS:%%{http_code} http://localhost:5257/ || echo HTTP_STATUS:STARTING"'
                 }
             }
         }
