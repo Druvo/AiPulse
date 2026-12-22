@@ -27,6 +27,7 @@ public sealed partial class ReadingStateService
             var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
             _state!.CaptureKey = key;
             Save();
+            UserKeyIndex.Invalidate(); // after the save, so a rescan can never read the file before the new key is in it
             return key;
         }
     }
@@ -34,30 +35,14 @@ public sealed partial class ReadingStateService
     public void ClearCaptureKey()
     {
         EnsureLoaded();
-        lock (_lock) { _state!.CaptureKey = null; Save(); }
+        lock (_lock) { _state!.CaptureKey = null; Save(); UserKeyIndex.Invalidate(); }
     }
 
     /// <summary>Finds which user's sanitized folder key owns this capture key, or null.</summary>
     public static string? FindUserKeyByCaptureKey(IWebHostEnvironment env, string? key)
     {
-        if (string.IsNullOrEmpty(key)) return null;
         var usersDir = Path.Combine(env.ContentRootPath, "App_Data", "users");
-        if (!Directory.Exists(usersDir)) return null;
-
-        foreach (var dir in Directory.GetDirectories(usersDir))
-        {
-            var file = Path.Combine(dir, "reading-state.json");
-            if (!File.Exists(file)) continue;
-            try
-            {
-                var state = JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(file));
-                if (!string.IsNullOrEmpty(state?.CaptureKey) &&
-                    string.Equals(state.CaptureKey, key, StringComparison.Ordinal))
-                    return Path.GetFileName(dir);
-            }
-            catch { /* corrupt file for that user -> skip */ }
-        }
-        return null;
+        return UserKeyIndex.For(usersDir, "capture", st => st.CaptureKey, StringComparer.Ordinal).Find(usersDir, key);
     }
 
     /// <summary>Saves a captured link for a specific user by folder key. Returns false if already bookmarked.</summary>

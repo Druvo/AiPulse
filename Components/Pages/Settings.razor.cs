@@ -24,6 +24,10 @@ public partial class Settings
 
     public string? SectionParam { get; set; }
 
+    /// <summary>Set by the redirect for an account still on the random bootstrap password.</summary>
+    [SupplyParameterFromQuery(Name = "mustchange")]
+    public string? MustChangeParam { get; set; }
+
     private bool _isAdmin;
 
     private string _theme = "light";

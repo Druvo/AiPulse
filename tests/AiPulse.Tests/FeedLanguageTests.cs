@@ -14,6 +14,7 @@ public class FeedLanguageTests
     [InlineData("GPT-5.5")]
     [InlineData("Why we moved our agents from LangChain to plain Python")]
     [InlineData("Nvidia's $13 billion AI deal draws questions from senators")]
+    [InlineData("Alibaba's 通义 and Moonshot's 月之暗面 now compete with OpenAI on price")]                          // a couple of quoted names
     [InlineData("A café for developers: lessons from the naïve résumé parser")] // a few accents in English prose
     [InlineData("এআই এজেন্ট কীভাবে কাজ করে: একটি সহজ পরিচিতি")]              // Bangla
     [InlineData("কৃত্রিম বুদ্ধিমত্তা নিয়ে নতুন গবেষণা প্রকাশিত হয়েছে")]
@@ -35,6 +36,9 @@ public class FeedLanguageTests
     [InlineData("नया एआई मॉडल पहले से तेज़ है और डेवलपर्स के लिए उपलब्ध कराया गया है")]                       // Hindi
     [InlineData("نموذج الذكاء الاصطناعي الجديد أسرع وأرخص ومتاح للمطورين")]                                // Arabic
     [InlineData("새로운 인공지능 모델은 더 빠르고 개발자에게 제공됩니다")]                                      // Korean
+    [InlineData("Mascotes em agentes de IA facilitam a identificação, mas podem influenciar a percepção dos usuários")] // Portuguese, few distinctive words
+    [InlineData("UK iTunes！これは驚きましたですね Anti-BBC Protest Song Returns to Apple Music After a Week")]          // Japanese sentence inside English
+    [InlineData("Claude Opus 5.6 e Sonnet 5.6 puntano su codice e design. Su FrontierCode 2.0 il nuovo modello è più veloce")] // Italian
     public void Other_languages_are_dropped(string text) => Assert.False(FeedLanguage.IsEnglishOrBangla(text), text);
 
     [Fact]
@@ -62,5 +66,20 @@ public class FeedLanguageTests
         Assert.True(FeedQuality.Keep(Post("Anthropic updates Claude's rules to stop agents acting without approval")));
         Assert.True(FeedQuality.Keep(Post("কৃত্রিম বুদ্ধিমত্তা নিয়ে নতুন গবেষণা প্রকাশিত হয়েছে এবং বিশেষজ্ঞরা বলছেন")));
         Assert.False(FeedQuality.Keep(Post("Zorgen over persoonlijke AI-agents: 'Verleidelijk, maar je privacy is weg' voor iedereen")));
+    }
+}
+
+public class BanglaSourceTests
+{
+    [Fact]
+    public void The_seed_list_includes_a_Bangla_source_and_its_real_headlines_pass_the_language_filter()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Data", "sources.json");
+        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Data", "sources.json");
+        var json = File.ReadAllText(path);
+        Assert.Contains("techshohor.com/feed", json);
+
+        foreach (var title in new[] { "এআই হাব গড়তে ডিজিটাল অবকাঠামো উন্নয়নে জোর", "ইজিএসএম নিলামে বিটিআরসির ২৫৬ কোটি টাকার স্পেকট্রাম" })
+            Assert.True(FeedLanguage.IsEnglishOrBangla(title), title);
     }
 }

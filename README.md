@@ -69,7 +69,7 @@ dotnet run
 Open the printed URL (default **http://localhost:5257**) and sign in with the bootstrapped Admin account:
 
 - Username: `admin`
-- Password: `changeme` in Development (`dotnet run`). In any other environment (Docker, Production) an empty or `changeme` `Auth:Password` is **not** used: a random password is generated and printed once in the startup log. Set `Auth:Password` or `Auth:PasswordHash` to choose your own (see [Security](#-security))
+- Password: `changeme` in Development (`dotnet run`). In any other environment (Docker, Production) an empty or `changeme` `Auth:Password` is **not** used: a random password is generated and printed once in the startup log, and that account is sent to Settings to choose its own password before anything else. Set `Auth:Password` or `Auth:PasswordHash` to choose your own (see [Security](#-security))
 
 That account is seeded once, on first run, from the `Auth` section of `appsettings.json`. Anyone else can create an account at `/register`, but new accounts stay **Pending** until you (the Admin) approve them at `/users`.
 

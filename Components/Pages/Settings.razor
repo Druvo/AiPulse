@@ -472,6 +472,13 @@
                 <p>Your password and sign-in safety.</p>
             </header>
 
+            @if (MustChangeParam == "1")
+            {
+                <div class="alert alert-warning" role="alert">
+                    <strong>Choose your own password to continue.</strong> This account is still using the random password printed in the
+                    server log the first time AiPulse started. Enter that password below as the current password, then pick a new one.
+                </div>
+            }
             <div class="set-card">
                 <h3 class="set-title"><Icon Name="key" Size="16" /> Change password</h3>
                 <div class="form-grid">

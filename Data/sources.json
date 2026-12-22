@@ -1,5 +1,16 @@
 [
   {
+    "Name": "Tech Shohor (বাংলা)",
+    "Url": "https://techshohor.com/feed",
+    "Category": "News",
+    "Note": "Bangla tech news with regular AI and digital-infrastructure coverage.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "Tags": [
+      "Bangla"
+    ]
+  },
+  {
     "Name": "Simon Willison's Weblog",
     "Url": "https://simonwillison.net/atom/everything/",
     "Category": "News",
