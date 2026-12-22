@@ -19,6 +19,8 @@ public sealed class FeedSource
     public string[] Tags { get; init; } = Array.Empty<string>();
     /// <summary>Fetch the full article text (not just the feed's teaser) for the newest items each poll.</summary>
     public bool FullTextFetch { get; init; }
+    /// <summary>For a general-news site (a Bangla newspaper, say): keep only the stories that are actually about AI, so the rest of its output does not flood the feed.</summary>
+    public bool AiOnly { get; init; }
     /// <summary>If true, Url is an HTML page to scrape with the XPath selectors below instead of an RSS/Atom feed.</summary>
     public bool IsScrape { get; init; }
     /// <summary>XPath to each item's container element (e.g. "//article" or "//div[@class='post']").</summary>

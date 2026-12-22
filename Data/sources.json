@@ -1,5 +1,41 @@
 [
   {
+    "Name": "Prothom Alo (বাংলা, AI only)",
+    "Url": "https://www.prothomalo.com/feed",
+    "Category": "News",
+    "Note": "Bangla national daily. General news, so only its AI stories are kept.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "AiOnly": true,
+    "Tags": [
+      "Bangla"
+    ]
+  },
+  {
+    "Name": "BBC News বাংলা (AI only)",
+    "Url": "https://feeds.bbci.co.uk/bengali/rss.xml",
+    "Category": "News",
+    "Note": "BBC Bangla service. General news, so only its AI stories are kept.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "AiOnly": true,
+    "Tags": [
+      "Bangla"
+    ]
+  },
+  {
+    "Name": "Jagonews24 (বাংলা, AI only)",
+    "Url": "https://www.jagonews24.com/rss/rss.xml",
+    "Category": "News",
+    "Note": "Bangla news portal. General news, so only its AI stories are kept.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "AiOnly": true,
+    "Tags": [
+      "Bangla"
+    ]
+  },
+  {
     "Name": "Tech Shohor (বাংলা)",
     "Url": "https://techshohor.com/feed",
     "Category": "News",

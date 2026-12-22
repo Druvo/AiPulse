@@ -111,6 +111,7 @@ public sealed class KnowledgeBaseService
                 // Without these, seed entries defined as scrape sources (the two GitHub Trending ones) landed
                 // as plain RSS feeds pointing at HTML pages, and failed forever with "406 Not Acceptable".
                 FullTextFetch = s.FullTextFetch,
+                AiOnly = s.AiOnly,
                 IsScrape = s.IsScrape,
                 ScrapeItemXPath = s.ScrapeItemXPath,
                 ScrapeTitleXPath = s.ScrapeTitleXPath,
@@ -177,7 +178,7 @@ public sealed class KnowledgeBaseService
                 db.Sources.Add(new SourceRecord
                 {
                     Name = s.Name, Url = s.Url, Category = s.Category, Enabled = s.Enabled, Note = s.Note,
-                    ContentType = s.ContentType, Level = s.Level, Tags = s.Tags, FullTextFetch = s.FullTextFetch,
+                    ContentType = s.ContentType, Level = s.Level, Tags = s.Tags, FullTextFetch = s.FullTextFetch, AiOnly = s.AiOnly,
                     IsScrape = s.IsScrape, ScrapeItemXPath = s.ScrapeItemXPath, ScrapeTitleXPath = s.ScrapeTitleXPath,
                     ScrapeLinkXPath = s.ScrapeLinkXPath, ScrapeDateXPath = s.ScrapeDateXPath
                 });
@@ -200,6 +201,7 @@ public sealed class KnowledgeBaseService
         var newColumns = new (string Name, string Def)[]
         {
             ("FullTextFetch", "INTEGER NOT NULL DEFAULT 0"),
+            ("AiOnly", "INTEGER NOT NULL DEFAULT 0"),
             ("IsScrape", "INTEGER NOT NULL DEFAULT 0"),
             ("ScrapeItemXPath", "TEXT NULL"),
             ("ScrapeTitleXPath", "TEXT NULL"),
@@ -381,6 +383,18 @@ public sealed class KnowledgeBaseService
                 Level = "Beginner",
                 Tags = new[] { "Bangla" }
             });
+            changed = true;
+        }
+
+        foreach (var (name, url, note) in new[]
+        {
+            ("Prothom Alo (বাংলা, AI only)", "https://www.prothomalo.com/feed", "Bangla national daily. General news, so only its AI stories are kept."),
+            ("BBC News বাংলা (AI only)", "https://feeds.bbci.co.uk/bengali/rss.xml", "BBC Bangla service. General news, so only its AI stories are kept."),
+            ("Jagonews24 (বাংলা, AI only)", "https://www.jagonews24.com/rss/rss.xml", "Bangla news portal. General news, so only its AI stories are kept.")
+        })
+        {
+            if (existingNames.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+            db.Sources.Add(new SourceRecord { Name = name, Url = url, Category = "News", Enabled = true, Note = note, ContentType = "News", Level = "Beginner", AiOnly = true, Tags = new[] { "Bangla" } });
             changed = true;
         }
 

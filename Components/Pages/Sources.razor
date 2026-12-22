@@ -336,6 +336,7 @@ else
                                     <span class="status-chip chip-bad" title="@row.FailStreak consecutive failed fetch(es)">@row.FailStreak failed</span>
                                 }
                                 @if (s.IsScrape) { <span class="mini-chip" title="Scraped HTML page, no RSS feed">scrape</span> }
+                                @if (s.AiOnly) { <span class="mini-chip" title="Only stories about AI are kept from this source">AI only</span> }
                                 @if (s.FullTextFetch) { <span class="mini-chip" title="Fetches the full article text">full text</span> }
                             </div>
                         </td>
@@ -458,6 +459,10 @@ else
             <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" role="switch" id="@($"{p}-enabled")" @bind="_form.Enabled" />
                 <label class="form-check-label" for="@($"{p}-enabled")">Enabled</label>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="@($"{p}-aionly")" @bind="_form.AiOnly" />
+                <label class="form-check-label" for="@($"{p}-aionly")">AI stories only <span class="text-muted small">(for general news sites)</span></label>
             </div>
             <div class="form-check form-switch">
                 <input class="form-check-input" type="checkbox" role="switch" id="@($"{p}-full")" @bind="_form.FullTextFetch" />
@@ -668,6 +673,7 @@ else
             Note = s.Note ?? "",
             Enabled = s.Enabled,
             FullTextFetch = s.FullTextFetch,
+            AiOnly = s.AiOnly,
             IsScrape = s.IsScrape,
             ScrapeItemXPath = s.ScrapeItemXPath ?? "",
             ScrapeTitleXPath = s.ScrapeTitleXPath ?? "",
@@ -732,6 +738,7 @@ else
             Note = string.IsNullOrWhiteSpace(_form.Note) ? null : _form.Note.Trim(),
             Enabled = _form.Enabled,
             FullTextFetch = _form.FullTextFetch,
+            AiOnly = _form.AiOnly,
             IsScrape = _form.IsScrape,
             ScrapeItemXPath = Blank(_form.ScrapeItemXPath),
             ScrapeTitleXPath = Blank(_form.ScrapeTitleXPath),
@@ -762,6 +769,7 @@ else
             Note = string.IsNullOrWhiteSpace(_form.Note) ? null : _form.Note.Trim(),
             Enabled = _form.Enabled,
             FullTextFetch = _form.FullTextFetch,
+            AiOnly = _form.AiOnly,
             IsScrape = _form.IsScrape,
             ScrapeItemXPath = Blank(_form.ScrapeItemXPath),
             ScrapeTitleXPath = Blank(_form.ScrapeTitleXPath),
@@ -796,6 +804,7 @@ else
         public string Note { get; set; } = "";
         public bool Enabled { get; set; } = true;
         public bool FullTextFetch { get; set; }
+        public bool AiOnly { get; set; }
         public bool IsScrape { get; set; }
         public string ScrapeItemXPath { get; set; } = "";
         public string ScrapeTitleXPath { get; set; } = "";

@@ -19,6 +19,8 @@ public sealed class SourceRecord
     public string TagsCsv { get; set; } = "";
 
     public bool FullTextFetch { get; set; }
+    /// <summary>See <see cref="FeedSource.AiOnly"/>.</summary>
+    public bool AiOnly { get; set; }
     public bool IsScrape { get; set; }
     public string? ScrapeItemXPath { get; set; }
     public string? ScrapeTitleXPath { get; set; }
@@ -45,6 +47,7 @@ public sealed class SourceRecord
         Level = Level,
         Tags = Tags,
         FullTextFetch = FullTextFetch,
+        AiOnly = AiOnly,
         IsScrape = IsScrape,
         ScrapeItemXPath = ScrapeItemXPath,
         ScrapeTitleXPath = ScrapeTitleXPath,
