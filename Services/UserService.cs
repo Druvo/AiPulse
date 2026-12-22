@@ -112,8 +112,10 @@ public sealed class UserService
         _log.LogInformation("Bootstrapped first Admin account '{Username}' from appsettings Auth section.", _bootstrap.Username);
     }
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (bool Must, DateTime At)> MustChangeCache = new();
-    private static void ForgetMustChange(int userId) => MustChangeCache.TryRemove(userId, out _);
+    // Per instance (UserService is a singleton), not static: a static cache keyed by user id is shared by every UserService in the
+    // process, so two databases that both have an account with id 1 (every test's admin) would read each other's cached answer.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, (bool Must, DateTime At)> MustChangeCache = new();
+    private void ForgetMustChange(int userId) => MustChangeCache.TryRemove(userId, out _);
 
     /// <summary>True while this account still has the operator-never-chose-it password. Cached for 30 s so the per-request check
     /// in the page-redirect middleware is a dictionary lookup, not a query; changing the password clears the entry at once.</summary>
