@@ -230,6 +230,9 @@ public sealed class FeedAggregatorService
         // This site shows English and Bangla only: drop stories in any other language, from every source.
         items = items.Where(FeedLanguage.IsAllowed).ToList();
 
+        // A general-news site marked "AI stories only" keeps just its AI coverage.
+        if (source.AiOnly) items = items.Where(FeedQuality.IsAboutAi).ToList();
+
         // Hashtag timelines (Mastodon /tags/ai.rss) are open to anyone: keep only real, on-topic posts.
         if (FeedQuality.IsHashtagTimeline(source))
             items = items.Where(FeedQuality.Keep).OrderByDescending(i => i.Published).Take(FeedQuality.MaxPerTimelinePoll).ToList();
@@ -279,6 +282,7 @@ public sealed class FeedAggregatorService
         }
 
         items = items.Where(FeedLanguage.IsAllowed).ToList();
+        if (source.AiOnly) items = items.Where(FeedQuality.IsAboutAi).ToList();
         var vocab = GetTagVocab();
         for (var i = 0; i < items.Count; i++)
             items[i] = items[i] with { Tags = TagFor(items[i], vocab) };

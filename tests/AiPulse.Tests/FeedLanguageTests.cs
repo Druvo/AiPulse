@@ -94,3 +94,34 @@ public class BanglaSourceTests
             Assert.True(FeedLanguage.IsEnglishOrBangla(title), title);
     }
 }
+
+public class AiOnlySourceTests
+{
+    private static FeedItem Make(string title, string summary = "") => new() { Title = title, Summary = summary, Link = "https://x.example/" + Guid.NewGuid(), SourceName = "s", Category = "News", ContentType = "News" };
+
+    [Theory]
+    [InlineData("এআই হাব গড়তে ডিজিটাল অবকাঠামো উন্নয়নে জোর", "")]
+    [InlineData("কৃত্রিম বুদ্ধিমত্তা নিয়ে নতুন গবেষণা", "")]
+    [InlineData("সরকারি অফিসে চ্যাটজিপিটি ব্যবহারের নির্দেশ", "")]
+    [InlineData("স্কুলে নতুন প্রযুক্তি", "শিক্ষামন্ত্রী বলেন, এআই দিয়ে পাঠদান সহজ হবে")]   // only the summary says it
+    [InlineData("OpenAI সম্পর্কে নতুন খবর", "")]                                            // Bangla headline naming an English AI term
+    public void Stories_about_AI_are_kept(string title, string summary) => Assert.True(FeedQuality.IsAboutAi(Make(title, summary)), title);
+
+    [Theory]
+    [InlineData("কুড়িগ্রাম সীমান্তে বিএসএফের খাল খননের অভিযোগ", "সীমান্তে উত্তেজনা বেড়েছে")]
+    [InlineData("রোনালদোদের সাবেক কোচ এখন যুক্তরাষ্ট্রের দায়িত্বে", "")]
+    [InlineData("Local election results announced", "Turnout was high")]
+    public void General_news_is_dropped(string title, string summary) => Assert.False(FeedQuality.IsAboutAi(Make(title, summary)), title);
+
+    [Fact]
+    public void The_seed_list_marks_the_general_Bangla_news_sites_AI_only_and_the_tech_site_not()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Data", "sources.json");
+        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Data", "sources.json");
+        var sources = System.Text.Json.JsonSerializer.Deserialize<List<FeedSource>>(File.ReadAllText(path))!;
+
+        Assert.All(sources.Where(s => s.Url.Contains("prothomalo.com") || s.Url.Contains("bbci.co.uk/bengali") || s.Url.Contains("jagonews24.com")), s => Assert.True(s.AiOnly, s.Name));
+        Assert.Contains(sources, s => s.Url.Contains("prothomalo.com"));
+        Assert.DoesNotContain(sources.Where(s => s.Url.Contains("techshohor.com")), s => s.AiOnly);
+    }
+}

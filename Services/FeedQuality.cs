@@ -41,6 +41,13 @@ internal static class FeedQuality
     internal static string ReadableText(string? text) =>
         Spaces.Replace(Hashtags.Replace(Urls.Replace(text ?? "", " "), " "), " ").Trim();
 
+    /// <summary>True when the story's own headline or summary is about AI (English or Bangla terms). The "AI stories only" source setting uses this.</summary>
+    public static bool IsAboutAi(FeedItem item)
+    {
+        var text = ReadableText(item.Title + " " + item.Summary);
+        return AiTerms.IsMatch(text) || BanglaAiTerms.IsMatch(text);
+    }
+
     /// <summary>True when an item from a hashtag-timeline source is worth showing.</summary>
     public static bool Keep(FeedItem item)
     {

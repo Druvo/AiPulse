@@ -247,6 +247,7 @@ public static class AdminTable
         Level = s.Level,
         TagsCsv = s.TagsCsv,
         FullTextFetch = s.FullTextFetch,
+        AiOnly = s.AiOnly,
         IsScrape = s.IsScrape,
         ScrapeItemXPath = s.ScrapeItemXPath,
         ScrapeTitleXPath = s.ScrapeTitleXPath,
