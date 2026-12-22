@@ -63,13 +63,7 @@ public sealed class AuthController : ControllerBase
         }
 
         var expiresAt = DateTimeOffset.UtcNow.AddDays(_jwt.ExpiryDays <= 0 ? 30 : _jwt.ExpiryDays);
-        var claims = new[]
-        {
-            new Claim(ClaimTypes.Name, user.Username),
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(ClaimTypes.Role, user.Role),
-            new Claim("security_stamp", user.SecurityStamp)
-        };
+        var claims = AiPulse.Services.Security.TwoFactorLoginFlow.BuildClaims(user);
         var key = new SymmetricSecurityKey(_signingKey.Bytes);
         var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(

@@ -295,13 +295,7 @@ async Task HandleExternalTicketReceivedAsync(TicketReceivedContext ctx, string p
         return;
     }
 
-    var claims = new[]
-    {
-        new Claim(ClaimTypes.Name, user.Username),
-        new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-        new Claim(ClaimTypes.Role, user.Role),
-        new Claim("security_stamp", user.SecurityStamp)
-    };
+    var claims = AiPulse.Services.Security.TwoFactorLoginFlow.BuildClaims(user);
     ctx.Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
 }
 builder.Services.AddCascadingAuthenticationState();
@@ -419,13 +413,7 @@ app.MapPost("/auth/clerk/session", async (ClerkSessionRequest body, HttpContext 
     if (user is null || result != ExternalLoginResult.Success)
         return Results.Json(new { error = error ?? "Sign-in was not accepted." }, statusCode: error is null ? 403 : 401);
 
-    var claims = new[]
-    {
-        new Claim(ClaimTypes.Name, user.Username),
-        new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-        new Claim(ClaimTypes.Role, user.Role),
-        new Claim("security_stamp", user.SecurityStamp)
-    };
+    var claims = AiPulse.Services.Security.TwoFactorLoginFlow.BuildClaims(user);
     await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
         new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
         new AuthenticationProperties { IsPersistent = body.Remember });

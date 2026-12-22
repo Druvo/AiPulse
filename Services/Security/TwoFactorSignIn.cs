@@ -105,8 +105,8 @@ public sealed class TwoFactorLoginFlow
         return new TwoFactorCompletion(TwoFactorCompletionStatus.Success, challenge.ReturnUrl, UsedRecoveryCode: check.UsedRecoveryCode, RecoveryCodesLeft: check.RecoveryCodesLeft);
     }
 
-    /// <summary>The same four claims every AiPulse sign-in carries (see Login.razor / Program.cs), plus amr=mfa when a code was checked.</summary>
-    public static ClaimsPrincipal BuildPrincipal(AppUser user, bool mfa)
+    /// <summary>The four claims every AiPulse sign-in carries (cookie, JWT and external logins all use this), plus amr=mfa when a code was checked.</summary>
+    public static List<Claim> BuildClaims(AppUser user, bool mfa = false)
     {
         var claims = new List<Claim>
         {
@@ -116,8 +116,11 @@ public sealed class TwoFactorLoginFlow
             new("security_stamp", user.SecurityStamp)
         };
         if (mfa) claims.Add(new Claim(MfaClaimType, MfaClaimValue));
-        return new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+        return claims;
     }
+
+    public static ClaimsPrincipal BuildPrincipal(AppUser user, bool mfa) =>
+        new(new ClaimsIdentity(BuildClaims(user, mfa), CookieAuthenticationDefaults.AuthenticationScheme));
 }
 
 /// <summary>
