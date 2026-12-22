@@ -44,7 +44,14 @@ public sealed class UserService
         _bootstrap = bootstrap.Value;
         _emailSender = emailSender;
         _log = log;
+        // Local development keeps the documented admin/changeme quick start; any other environment gets a random password.
+        _allowDefaultPassword = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
     }
+
+    private readonly bool _allowDefaultPassword;
+
+    private static bool IsWeakBootstrapPassword(string? p) =>
+        string.IsNullOrWhiteSpace(p) || string.Equals(p, "changeme", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Call once at startup: creates the Users table if missing, and seeds the first Admin from appsettings if the table is empty.</summary>
     public async Task EnsureSchemaAndBootstrapAsync()
@@ -61,9 +68,23 @@ public sealed class UserService
             return;
         }
 
-        var hash = !string.IsNullOrWhiteSpace(_bootstrap.PasswordHash)
-            ? _bootstrap.PasswordHash!
-            : PasswordHasher.Hash(_bootstrap.Password ?? "changeme");
+        string hash;
+        if (!string.IsNullOrWhiteSpace(_bootstrap.PasswordHash))
+        {
+            hash = _bootstrap.PasswordHash!;
+        }
+        else if (IsWeakBootstrapPassword(_bootstrap.Password) && !_allowDefaultPassword)
+        {
+            // Never create an internet-facing Admin with the published default. Generate a one-off random password instead
+            // and print it once; the operator can set Auth:Password / Auth:PasswordHash to choose their own before first run.
+            var generated = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(18)).Replace('+', 'A').Replace('/', 'b').TrimEnd('=');
+            hash = PasswordHasher.Hash(generated);
+            _log.LogWarning("Auth:Password is empty or the default. Generated a random password for '{Username}': {Password}  (shown once - change it after signing in, or set Auth:Password before first run).", _bootstrap.Username, generated);
+        }
+        else
+        {
+            hash = PasswordHasher.Hash(_bootstrap.Password!);
+        }
 
         db.Users.Add(new AppUser
         {

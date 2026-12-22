@@ -59,7 +59,7 @@ Configuration is the usual ASP.NET Core stack: `appsettings.json` < `appsettings
 | Key | Default | Meaning |
 |---|---|---|
 | `AllowedHosts` | `*` | Set to your domain in production |
-| `Auth:Username` / `Auth:Password` / `Auth:PasswordHash` | `admin` / `changeme` / empty | Bootstrap admin, used only when the Users table is empty. Prefer the hash |
+| `Auth:Username` / `Auth:Password` / `Auth:PasswordHash` | `admin` / `changeme` / empty | Bootstrap admin, used only when the Users table is empty. Prefer the hash. Outside Development, an empty or `changeme` password is replaced by a random one printed once in the log |
 | `Auth:RequireApproval` | `false` | New sign-ups wait for an admin to approve them |
 | `Auth:AdminEmails` | empty | Addresses that become Admin when they sign in through a provider that verifies them (section 5) |
 | `Site:Name`, `Site:Tagline`, `Site:Description`, `Site:Topic` | AiPulse / AI | Starting identity; an admin can change it in Settings (stored in `App_Data/site-profile.json`) |

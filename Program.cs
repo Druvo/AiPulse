@@ -479,7 +479,8 @@ app.MapPost("/backup/restore", async (HttpRequest request, BackupService backup)
     if (file is null) return Results.BadRequest("No file uploaded.");
 
     await using var stream = file.OpenReadStream();
-    await backup.RestoreFromZipAsync(stream);
+    try { await backup.RestoreFromZipAsync(stream); }
+    catch (InvalidDataException ex) { return Results.BadRequest(ex.Message); } // unsafe entry path or not a valid zip
     return Results.Redirect("/settings?restored=true");
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 

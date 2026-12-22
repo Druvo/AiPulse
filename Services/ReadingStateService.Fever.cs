@@ -117,13 +117,6 @@ public sealed partial class ReadingStateService
     {
         var dir = Path.Combine(env.ContentRootPath, "App_Data", "users", userKey);
         Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, "reading-state.json");
-
-        ReadingState state;
-        try { state = File.Exists(path) ? JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(path)) ?? new() : new(); }
-        catch { state = new(); }
-
-        mutate(state);
-        File.WriteAllText(path, JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true }));
+        ReadingStateFile.Mutate(Path.Combine(dir, "reading-state.json"), mutate);
     }
 }

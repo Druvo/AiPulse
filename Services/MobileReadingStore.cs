@@ -15,9 +15,6 @@ namespace AiPulse.Services;
 /// </summary>
 public sealed class MobileReadingStore
 {
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
-    private static readonly object FileLock = new();
-
     private readonly string _usersDir;
 
     public MobileReadingStore(IWebHostEnvironment env)
@@ -41,23 +38,12 @@ public sealed class MobileReadingStore
     private ReadingState Load(string username)
     {
         var path = PathFor(username);
-        lock (FileLock)
-        {
-            try
-            {
-                if (File.Exists(path))
-                    return JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(path)) ?? new ReadingState();
-            }
-            catch { /* corrupt file -> start fresh, same as ReadingStateService */ }
-            return new ReadingState();
-        }
+        lock (ReadingStateFile.LockFor(path)) return ReadingStateFile.Read(path);
     }
 
-    private void Save(string username, ReadingState state)
-    {
-        var path = PathFor(username);
-        lock (FileLock) File.WriteAllText(path, JsonSerializer.Serialize(state, JsonOpts));
-    }
+    /// <summary>Locked read-modify-write on the shared per-user file (same lock ReadingStateService uses).</summary>
+    private void Mutate(string username, Action<ReadingState> mutate) =>
+        ReadingStateFile.Mutate(PathFor(username), mutate);
 
     public IReadOnlyList<BookmarkItem> GetBookmarks(string username) =>
         Load(username).Bookmarks.OrderByDescending(b => b.SavedAt).ToList();
@@ -71,46 +57,44 @@ public sealed class MobileReadingStore
     /// <summary>Adds or removes a bookmark. Returns the new bookmarked state.</summary>
     public bool ToggleBookmark(string username, BookmarkRequestData item)
     {
-        var state = Load(username);
-        var existing = state.Bookmarks.FirstOrDefault(b => b.Link == item.Link);
-        if (existing is not null)
+        var nowBookmarked = false;
+        Mutate(username, state =>
         {
-            state.Bookmarks.Remove(existing);
-            Save(username, state);
-            return false;
-        }
+            var existing = state.Bookmarks.FirstOrDefault(b => b.Link == item.Link);
+            if (existing is not null)
+            {
+                state.Bookmarks.Remove(existing);
+                nowBookmarked = false;
+                return;
+            }
 
-        state.Bookmarks.Add(new BookmarkItem
-        {
-            Title = item.Title,
-            Link = item.Link,
-            SourceName = item.SourceName,
-            Category = item.Category,
-            ContentType = item.ContentType,
-            Level = item.Level,
-            Tags = item.Tags,
-            SavedAt = DateTimeOffset.Now,
-            Summary = item.Summary,
-            ImageUrl = item.ImageUrl
+            state.Bookmarks.Add(new BookmarkItem
+            {
+                Title = item.Title,
+                Link = item.Link,
+                SourceName = item.SourceName,
+                Category = item.Category,
+                ContentType = item.ContentType,
+                Level = item.Level,
+                Tags = item.Tags,
+                SavedAt = DateTimeOffset.Now,
+                Summary = item.Summary,
+                ImageUrl = item.ImageUrl
+            });
+            nowBookmarked = true;
         });
-        Save(username, state);
-        return true;
+        return nowBookmarked;
     }
 
-    public void RemoveBookmark(string username, string link)
-    {
-        var state = Load(username);
-        var existing = state.Bookmarks.FirstOrDefault(b => b.Link == link);
-        if (existing is null) return;
-        state.Bookmarks.Remove(existing);
-        Save(username, state);
-    }
+    public void RemoveBookmark(string username, string link) =>
+        Mutate(username, state =>
+        {
+            var existing = state.Bookmarks.FirstOrDefault(b => b.Link == link);
+            if (existing is not null) state.Bookmarks.Remove(existing);
+        });
 
-    public void MarkRead(string username, string link)
-    {
-        var state = Load(username);
-        if (state.ReadLinks.Add(link)) Save(username, state);
-    }
+    public void MarkRead(string username, string link) =>
+        Mutate(username, state => state.ReadLinks.Add(link));
 }
 
 /// <summary>Plain data carrier so <see cref="MobileReadingStore"/> doesn't need to depend on the API

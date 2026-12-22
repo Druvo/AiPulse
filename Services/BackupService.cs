@@ -23,7 +23,7 @@ public sealed class BackupService
             foreach (var file in Directory.EnumerateFiles(_appDataDir, "*", SearchOption.AllDirectories))
             {
                 var relativePath = Path.GetRelativePath(_appDataDir, file);
-                var entry = zip.CreateEntry(relativePath, CompressionLevel.Optimal);
+                var entry = zip.CreateEntry(relativePath.Replace('\\', '/'), CompressionLevel.Optimal);
                 using var entryStream = entry.Open();
                 // The SQLite DB can be briefly held open (read/write) by the app itself - CreateEntryFromFile's
                 // default sharing is too restrictive for that, so open it manually with a permissive share mode.
@@ -36,17 +36,33 @@ public sealed class BackupService
 
     public async Task RestoreFromZipAsync(Stream zipStream)
     {
+        var root = Path.GetFullPath(_appDataDir);
+        var rootWithSep = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+
         using var zip = new ZipArchive(zipStream, ZipArchiveMode.Read);
+
+        // Validate every entry BEFORE writing anything, so a malicious archive is rejected whole instead of half-applied.
+        var targets = new List<(ZipArchiveEntry Entry, string Dest)>();
         foreach (var entry in zip.Entries)
         {
             if (string.IsNullOrEmpty(entry.Name)) continue; // directory entry, nothing to extract
 
-            var destPath = Path.Combine(_appDataDir, entry.FullName);
-            var destDir = Path.GetDirectoryName(destPath);
-            if (!string.IsNullOrEmpty(destDir)) Directory.CreateDirectory(destDir);
+            // Zip-slip guard: "../x", rooted paths, drive letters and backslash tricks must never resolve outside App_Data.
+            // Backups made on Windows may use backslashes, so normalise them first, then reject anything rooted.
+            var name = entry.FullName.Replace('\\', '/');
+            if (Path.IsPathRooted(name) || name.StartsWith('/') || name.Contains(':'))
+                throw new InvalidDataException($"Backup rejected: unsafe entry path '{entry.FullName}'.");
+            var dest = Path.GetFullPath(Path.Combine(root, name));
+            if (!dest.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Backup rejected: entry '{entry.FullName}' escapes the App_Data folder.");
+            targets.Add((entry, dest));
+        }
 
+        foreach (var (entry, dest) in targets)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             await using var entryStream = entry.Open();
-            await using var fileStream = File.Create(destPath);
+            await using var fileStream = File.Create(dest);
             await entryStream.CopyToAsync(fileStream);
         }
     }
