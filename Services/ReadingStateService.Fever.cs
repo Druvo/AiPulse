@@ -23,6 +23,7 @@ public sealed partial class ReadingStateService
         {
             _state!.FeverApiKey = string.IsNullOrWhiteSpace(password) ? null : ComputeFeverKey(username, password);
             Save();
+            UserKeyIndex.Invalidate();
         }
     }
 
@@ -36,22 +37,7 @@ public sealed partial class ReadingStateService
     public static string? FindUserKeyByFeverApiKey(IWebHostEnvironment env, string apiKey)
     {
         var usersDir = Path.Combine(env.ContentRootPath, "App_Data", "users");
-        if (!Directory.Exists(usersDir)) return null;
-
-        foreach (var dir in Directory.GetDirectories(usersDir))
-        {
-            var file = Path.Combine(dir, "reading-state.json");
-            if (!File.Exists(file)) continue;
-            try
-            {
-                var state = JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(file));
-                if (!string.IsNullOrEmpty(state?.FeverApiKey) &&
-                    string.Equals(state.FeverApiKey, apiKey, StringComparison.OrdinalIgnoreCase))
-                    return Path.GetFileName(dir);
-            }
-            catch { /* corrupt file for that user -> skip */ }
-        }
-        return null;
+        return UserKeyIndex.For(usersDir, "fever", st => st.FeverApiKey, StringComparer.OrdinalIgnoreCase).Find(usersDir, apiKey);
     }
 
     private static string UserKeyPath(IWebHostEnvironment env, string userKey) =>
