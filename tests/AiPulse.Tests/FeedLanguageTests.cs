@@ -11,6 +11,9 @@ public class FeedLanguageTests
     [InlineData("Claude Opus 5.6 vs Sonnet 5.6: pricing, context window and benchmarks")]
     [InlineData("Show HN: json-repair fixed 13 of 15 malformed model outputs")]
     [InlineData("Gemini 3 launches")]                                   // short and neutral: keep
+    [InlineData("Café Ristretto ships Nvidia's Blackwell")]                  // short, accented, but English
+    [InlineData("Van Gogh in the age of AI image models")]                    // "van" is a Dutch word and an English surname
+    [InlineData("Des Moines startup raises $20M for LLM tooling")]            // "des" is a French word and an English place name
     [InlineData("GPT-5.5")]
     [InlineData("Why we moved our agents from LangChain to plain Python")]
     [InlineData("Nvidia's $13 billion AI deal draws questions from senators")]
@@ -36,6 +39,14 @@ public class FeedLanguageTests
     [InlineData("नया एआई मॉडल पहले से तेज़ है और डेवलपर्स के लिए उपलब्ध कराया गया है")]                       // Hindi
     [InlineData("نموذج الذكاء الاصطناعي الجديد أسرع وأرخص ومتاح للمطورين")]                                // Arabic
     [InlineData("새로운 인공지능 모델은 더 빠르고 개발자에게 제공됩니다")]                                      // Korean
+    [InlineData("Uusi tekoälymalli on nopeampi ja ei maksa mitään, mutta myös oli ongelmia")]                      // Finnish
+    [InlineData("Nový model umělé inteligence je rychlejší, ale také dražší a není pro každého")]                  // Czech
+    [InlineData("Noul model de inteligență artificială este mai rapid și sunt disponibile pentru toți")]            // Romanian
+    [InlineData("Az új mesterséges intelligencia modell gyorsabb és nem kerül sokba, csak egy hónapig")]            // Hungarian
+    [InlineData("Mô hình trí tuệ nhân tạo mới nhanh hơn và được cung cấp cho các nhà phát triển")]                 // Vietnamese
+    [InlineData("Wie KI die Arbeit verändert: Mehr Tempo, aber nur für wenige Firmen")]                          // German, short
+    [InlineData("Nuevo modelo de IA: muy rápido, pero puede costar más desde hoy")]                              // Spanish
+    [InlineData("Wordt AI geen bedreiging? Wij kunnen het niet zeggen")]                                          // Dutch, short
     [InlineData("Mascotes em agentes de IA facilitam a identificação, mas podem influenciar a percepção dos usuários")] // Portuguese, few distinctive words
     [InlineData("UK iTunes！これは驚きましたですね Anti-BBC Protest Song Returns to Apple Music After a Week")]          // Japanese sentence inside English
     [InlineData("Claude Opus 5.6 e Sonnet 5.6 puntano su codice e design. Su FrontierCode 2.0 il nuovo modello è più veloce")] // Italian
