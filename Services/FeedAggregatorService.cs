@@ -202,7 +202,7 @@ public sealed class FeedAggregatorService
         {
             await FeedDomainThrottle.WaitForSlotAsync(source.Url, ct);
             await gate.WaitAsync(ct);
-            try { items = await FeedScraper.ScrapeAsync(source, ct); }
+            try { items = await FeedScraper.ScrapeAsync(source, _httpFactory.CreateClient("feeds"), ct); }
             finally { gate.Release(); }
         }
         else

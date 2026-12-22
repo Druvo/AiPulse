@@ -6,13 +6,14 @@ namespace AiPulse.Services;
 /// <summary>Scrapes an HTML page with a source's admin-configured XPath selectors, for sites with no RSS/Atom feed.</summary>
 internal static class FeedScraper
 {
-    public static async Task<List<FeedItem>> ScrapeAsync(FeedSource source, CancellationToken ct)
+    /// <summary><paramref name="http"/> must come from the "feeds" <see cref="IHttpClientFactory"/> client (see
+    /// Program.cs) so this admin-configured URL goes through <see cref="Security.SsrfGuard"/> like every other
+    /// fetch the app makes on someone's say-so, instead of hitting the network directly.</summary>
+    public static async Task<List<FeedItem>> ScrapeAsync(FeedSource source, HttpClient http, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(source.ScrapeItemXPath))
             throw new InvalidOperationException("Scrape source is missing an item XPath selector.");
 
-        using var http = new HttpClient();
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("AiPulse/1.0 (+https://localhost; personal AI news dashboard)");
         var html = await http.GetStringAsync(source.Url, ct);
 
         var doc = new HtmlDocument();

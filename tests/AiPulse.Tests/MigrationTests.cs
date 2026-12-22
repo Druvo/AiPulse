@@ -575,6 +575,31 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal(3, await check.Users.CountAsync());
     }
 
+    [Fact]
+    public async Task A_legacy_table_missing_a_required_timestamp_column_backfills_a_value_EF_can_read_back()
+    {
+        // Hypothetical "the old code never had a CreatedAt column" scenario for ApiTokens - proves the general,
+        // model-driven fallback (not a hardcoded per-column override) gives a NOT NULL DateTimeOffset column with no
+        // migration default a value EF can actually parse back, instead of the empty string the generic
+        // storage-type-only fallback ('' for any TEXT column) would otherwise write - which throws a FormatException
+        // the next time EF reads that row as a DateTimeOffset.
+        var path = NewPath();
+        Exec(path, """CREATE TABLE "ApiTokens" ("Id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "UserId" INTEGER NOT NULL, "Name" TEXT NOT NULL, "Prefix" TEXT NOT NULL, "TokenHash" TEXT NOT NULL)""");
+        Exec(path, """INSERT INTO "ApiTokens" ("UserId","Name","Prefix","TokenHash") VALUES (1,'laptop','ap_abc','HASH')""");
+
+        await using (var db = MainDb(path)) Assert.Equal(SchemaMigrationOutcome.Baselined, await SchemaMigrator.MigrateAsync(db));
+
+        // The backfilled value is a real, parseable DateTimeOffset literal, not ''.
+        var raw = (string)Query(path, "SELECT CreatedAt FROM ApiTokens")[0][0]!;
+        Assert.NotEqual("", raw);
+        Assert.True(DateTimeOffset.TryParse(raw, out _));
+
+        // And the model reads it back without throwing - the actual symptom this guards against.
+        await using var check = MainDb(path);
+        var token = await check.ApiTokens.SingleAsync();
+        Assert.Equal(DateTimeOffset.MinValue, token.CreatedAt);
+    }
+
     // ---- (c) already migrated ----
 
     [Fact]

@@ -26,6 +26,10 @@ public static class SecurityRateLimits
     // unthrottled loop is a cheap CPU/disk DoS. Fever clients legitimately make several calls per sync, hence the higher cap.
     public static readonly RateLimitRule Capture = new("capture", 30, Minute);
     public static readonly RateLimitRule Fever = new("fever", 120, Minute);
+    // The mobile app's news list is its home screen (pagination/search-as-you-type), hence the higher cap;
+    // bookmark add/remove/mark-read are deliberate user actions, so a tighter cap is plenty.
+    public static readonly RateLimitRule MobileNews = new("mobile-news", 120, Minute);
+    public static readonly RateLimitRule MobileBookmarks = new("mobile-bookmarks", 60, Minute);
 
     public static RateLimitRule? Match(string method, PathString path)
     {
@@ -38,6 +42,8 @@ public static class SecurityRateLimits
         if (path.Equals("/download/android", StringComparison.OrdinalIgnoreCase)) return AppDownload;
         if (path.Equals("/capture", StringComparison.OrdinalIgnoreCase)) return Capture;
         if (path.StartsWithSegments("/fever", StringComparison.OrdinalIgnoreCase)) return Fever;
+        if (path.StartsWithSegments("/api/mobile/v1/news", StringComparison.OrdinalIgnoreCase)) return MobileNews;
+        if (path.StartsWithSegments("/api/mobile/v1/bookmarks", StringComparison.OrdinalIgnoreCase)) return MobileBookmarks;
         if (path.StartsWithSegments("/auth/external", StringComparison.OrdinalIgnoreCase)) return ExternalSignIn;
         if (path.Equals("/register", StringComparison.OrdinalIgnoreCase) || path.Equals("/forgot-password", StringComparison.OrdinalIgnoreCase)
             || path.Equals("/reset-password", StringComparison.OrdinalIgnoreCase)) return AccountPages;

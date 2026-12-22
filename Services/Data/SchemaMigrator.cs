@@ -5,7 +5,9 @@ using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace AiPulse.Services.Data;
 
@@ -144,7 +146,7 @@ public static class SchemaMigrator
         }
     }
 
-    private sealed record Column(string Name, string Type, bool NotNull, string? Default);
+    private sealed record Column(string Name, string Type, bool NotNull, string? Default, string? ClrFallbackLiteral);
     private sealed record TableSpec(string CreateSql, List<Column> Columns);
     private sealed record Reference(Dictionary<string, TableSpec> Tables, List<string> IndexSql);
 
@@ -156,6 +158,8 @@ public static class SchemaMigrator
 
         var tables = new Dictionary<string, TableSpec>(StringComparer.OrdinalIgnoreCase);
         var indexes = new List<string>();
+        var clrTypes = ClrTypesByTableColumn(db);
+        var mappingSource = db.GetService<IRelationalTypeMappingSource>();
         using var scratch = new SqliteConnection("Data Source=:memory:");
         scratch.Open();
 
@@ -184,9 +188,61 @@ public static class SchemaMigrator
             cmd.CommandText = $"SELECT name, type, \"notnull\", dflt_value FROM pragma_table_info('{name}')";
             using var r = cmd.ExecuteReader();
             while (r.Read())
-                spec.Columns.Add(new Column(r.GetString(0), r.GetString(1), r.GetInt64(2) != 0, r.IsDBNull(3) ? null : r.GetString(3)));
+            {
+                var columnName = r.GetString(0);
+                clrTypes.TryGetValue(name, out var tableClrTypes);
+                string? clrFallback = null;
+                if (tableClrTypes is not null && tableClrTypes.TryGetValue(columnName, out var clrType))
+                    clrFallback = ClrFallbackLiteral(mappingSource, clrType);
+                spec.Columns.Add(new Column(columnName, r.GetString(1), r.GetInt64(2) != 0, r.IsDBNull(3) ? null : r.GetString(3), clrFallback));
+            }
         }
         return new Reference(tables, indexes);
+    }
+
+    /// <summary>Every property's actual CLR type, keyed by table name then column name, straight from the EF model - the only
+    /// way to tell "this TEXT column holds a DateTimeOffset" from "this TEXT column holds a plain string" (SQLite itself has
+    /// no such distinction; pragma_table_info only ever reports the storage affinity, e.g. "TEXT" for both).</summary>
+    private static Dictionary<string, Dictionary<string, Type>> ClrTypesByTableColumn(DbContext db)
+    {
+        var result = new Dictionary<string, Dictionary<string, Type>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entityType in db.Model.GetEntityTypes())
+        {
+            var tableName = entityType.GetTableName();
+            if (tableName is null) continue;
+            var storeObject = StoreObjectIdentifier.Table(tableName, entityType.GetSchema());
+            if (!result.TryGetValue(tableName, out var columns))
+                result[tableName] = columns = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in entityType.GetProperties())
+            {
+                var columnName = property.GetColumnName(storeObject);
+                if (columnName is not null) columns[columnName] = property.ClrType;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>A sentinel value for a CLR type that safely round-trips through EF's own type mapping - e.g.
+    /// <see cref="DateTimeOffset.MinValue"/> for a date column, not an empty string that would throw a
+    /// <see cref="FormatException"/> the next time EF reads it back as that type. Null when the type isn't one this method
+    /// knows a safe sentinel for (the caller falls back to the generic storage-type-based default in that case).</summary>
+    private static string? ClrFallbackLiteral(IRelationalTypeMappingSource mappingSource, Type clrType)
+    {
+        var t = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        object? sentinel = t switch
+        {
+            _ when t == typeof(string) => "",
+            _ when t == typeof(DateTime) => DateTime.MinValue,
+            _ when t == typeof(DateTimeOffset) => DateTimeOffset.MinValue,
+            _ when t == typeof(TimeSpan) => TimeSpan.Zero,
+            _ when t == typeof(Guid) => Guid.Empty,
+            _ when t == typeof(byte[]) => Array.Empty<byte>(),
+            _ when t.IsEnum => Activator.CreateInstance(t),
+            _ when t.IsValueType => Activator.CreateInstance(t),
+            _ => null,
+        };
+        if (sentinel is null && t != typeof(string)) return null;
+        return mappingSource.FindMapping(t)?.GenerateSqlLiteral(sentinel);
     }
 
     /// <summary>Definition for ALTER TABLE ... ADD COLUMN. SQLite refuses NOT NULL columns without a default, so one is supplied.</summary>
@@ -197,6 +253,7 @@ public static class SchemaMigrator
         if (c.Default is not null) return def + " DEFAULT " + c.Default;
         if (!c.NotNull) return def + " NULL";
         if (LegacyBackfillDefaults.TryGetValue($"{table}.{c.Name}", out var special)) return def + " DEFAULT " + special;
+        if (c.ClrFallbackLiteral is not null) return def + " DEFAULT " + c.ClrFallbackLiteral;
         var fallback = c.Type.ToUpperInvariant() switch { "INTEGER" or "REAL" or "NUMERIC" => "0", "BLOB" => "X''", _ => "''" };
         return def + " DEFAULT " + fallback;
     }

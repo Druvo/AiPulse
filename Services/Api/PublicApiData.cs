@@ -1,4 +1,3 @@
-using System.Text.Json;
 using AiPulse.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -54,7 +53,19 @@ public sealed class AppPublicApiData : IPublicApiData
     public DateTimeOffset? LastPolled => _feeds.LastFetched;
     public int PollMinutes { get; }
 
-    public ReadingState? ReadingStateFor(string username) => ReadingStateFile.Load(_usersDir, username);
+    public ReadingState? ReadingStateFor(string username)
+    {
+        var key = username;
+        foreach (var c in Path.GetInvalidFileNameChars()) key = key.Replace(c, '_');
+        key = key.ToLowerInvariant();
+        if (key is "." or ".." || key.Length == 0) return null;
+
+        var path = Path.Combine(_usersDir, key, "reading-state.json");
+        lock (AiPulse.Services.ReadingStateFile.LockFor(path))
+        {
+            return File.Exists(path) ? AiPulse.Services.ReadingStateFile.Read(path) : null;
+        }
+    }
 
     public async Task<bool> DatabaseHealthyAsync(CancellationToken ct)
     {
@@ -67,34 +78,6 @@ public sealed class AppPublicApiData : IPublicApiData
         catch
         {
             return false;
-        }
-    }
-}
-
-/// <summary>
-/// Read-only access to App_Data/users/{user}/reading-state.json, keyed exactly as ReadingStateService keys it (invalid file-name
-/// characters replaced by '_', lowercased). Never writes: the API has no write endpoints.
-/// </summary>
-public static class ReadingStateFile
-{
-    public static string UserKey(string username)
-    {
-        foreach (var c in Path.GetInvalidFileNameChars()) username = username.Replace(c, '_');
-        return username.ToLowerInvariant();
-    }
-
-    public static ReadingState? Load(string usersDir, string username)
-    {
-        var key = UserKey(username);
-        if (key is "." or ".." || key.Length == 0) return null;
-        var path = Path.Combine(usersDir, key, "reading-state.json");
-        try
-        {
-            return File.Exists(path) ? JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(path)) : null;
-        }
-        catch
-        {
-            return null; // corrupt or mid-write: treat as empty rather than failing the request
         }
     }
 }
