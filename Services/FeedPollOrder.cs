@@ -48,6 +48,13 @@ public static class FeedPollOrder
         return (sources.Where(s => !skipped.Contains(s)).ToList(), sources.Where(skipped.Contains).ToList());
     }
 
+    /// <summary>The sources whose host has more than <see cref="CrowdedHostThreshold"/> sources (and so is paced one request at a time).</summary>
+    public static HashSet<FeedSource> CrowdedSources(IReadOnlyList<FeedSource> sources)
+    {
+        var byHost = sources.GroupBy(s => FeedDomainThrottle.GetHost(s.Url) ?? "").ToDictionary(g => g.Key, g => g.Count());
+        return sources.Where(s => byHost[FeedDomainThrottle.GetHost(s.Url) ?? ""] > CrowdedHostThreshold).ToHashSet();
+    }
+
     public static List<FeedSource> Order(IReadOnlyList<FeedSource> sources)
     {
         var byHost = sources.GroupBy(s => FeedDomainThrottle.GetHost(s.Url) ?? "").ToDictionary(g => g.Key, g => g.Count());

@@ -58,6 +58,16 @@ public sealed class FeedAggregatorService
     public event Action<IReadOnlyList<FeedItem>>? PartialProgress;
 
     /// <summary>
+    /// Raised once per poll, as soon as every source on an ordinary host (not a crowded one like YouTube or GitHub) has finished: the
+    /// items fetched so far, newest first and NOT yet de-duplicated across sources. The slow, rate-paced hosts are still running; the
+    /// watcher uses this to save the fast group straight away instead of after the whole poll.
+    /// </summary>
+    public event Action<IReadOnlyList<FeedItem>>? OrdinarySourcesFetched;
+
+    /// <summary>How many HTTP requests may be in flight at once across all hosts (each host is still paced separately).</summary>
+    private const int MaxConcurrentRequests = 10;
+
+    /// <summary>
     /// Raised whenever the cached result is replaced: after every full poll (including the background watcher's, which runs whether or
     /// not anyone has a page open) and after a WebSub push is merged in. Lets open pages show new items without a reload. Handlers run on
     /// the polling thread, so a UI subscriber must marshal with InvokeAsync, and must unsubscribe when it is disposed.
@@ -118,17 +128,19 @@ public sealed class FeedAggregatorService
         var items = new ConcurrentBag<FeedItem>();
         var errors = new ConcurrentBag<string>();
 
-        // Limit concurrency so we're polite to feed hosts.
-        using var gate = new SemaphoreSlim(5);
+        // Limit how many requests are IN FLIGHT at once. A source waiting out its host's cooldown must not hold one of these slots (it
+        // used to: with 5 slots, a crowded host's queue starved everything behind it), so every source starts at once and queues on its
+        // own host; only the actual request takes a slot (see FetchOneAsync).
+        using var gate = new SemaphoreSlim(MaxConcurrentRequests);
+        var crowded = FeedPollOrder.CrowdedSources(sources);
 
-        var tasks = sources.Select(async source =>
+        Task Run(FeedSource source) => Task.Run(async () =>
         {
-            await gate.WaitAsync(ct);
             var sw = new System.Diagnostics.Stopwatch();
             try
             {
                 sw.Start(); // only measures the actual fetch - FetchOneAsync awaits its own per-host cooldown slot first
-                var fetched = await FetchOneAsync(source, ct);
+                var fetched = await FetchOneAsync(source, gate, ct);
                 // Only rotated hosts need the carry-over; keeping every source's items would just duplicate the cache.
                 if (FeedPollOrder.BatchSizeFor(FeedDomainThrottle.GetHost(source.Url)) is not null) _lastItemsBySource[source.Name] = fetched;
                 foreach (var item in fetched)
@@ -145,15 +157,25 @@ public sealed class FeedAggregatorService
             }
             finally
             {
-                gate.Release();
                 // Snapshot after every source (success or failure) so subscribers see steady, real progress
                 // rather than long silent gaps while a rate-limited source retries.
                 try { PartialProgress?.Invoke(items.OrderByDescending(i => i.Published).ToList()); }
                 catch (Exception ex) { _log.LogDebug(ex, "PartialProgress subscriber threw"); }
             }
-        });
+        }, ct);
 
-        await Task.WhenAll(tasks);
+        var all = sources.Select(s => (Source: s, Task: Run(s))).ToList();
+
+        // Hosts with only a few sources finish within seconds; the crowded ones (YouTube, GitHub, Reddit) are paced by their per-host
+        // cooldown and take minutes. Announce the fast group as soon as it is in, so history, the API and alerts do not wait for the slow tail.
+        var fastGroup = Task.WhenAll(all.Where(t => !crowded.Contains(t.Source)).Select(t => t.Task)).ContinueWith(_ =>
+        {
+            try { OrdinarySourcesFetched?.Invoke(items.OrderByDescending(i => i.Published).ToList()); }
+            catch (Exception ex) { _log.LogDebug(ex, "OrdinarySourcesFetched subscriber threw"); }
+        }, TaskScheduler.Default);
+
+        await Task.WhenAll(all.Select(t => t.Task));
+        await fastGroup;
 
         // Sources that were not due this round are not "gone": carry what they last returned into the result.
         foreach (var source in notDue)
@@ -171,7 +193,7 @@ public sealed class FeedAggregatorService
     /// <summary>How many of a source's newest items get a full-text fetch each poll - bounded so a big feed doesn't hammer its own site.</summary>
     private const int FullTextFetchLimit = 5;
 
-    private async Task<List<FeedItem>> FetchOneAsync(FeedSource source, CancellationToken ct)
+    private async Task<List<FeedItem>> FetchOneAsync(FeedSource source, SemaphoreSlim gate, CancellationToken ct)
     {
         List<FeedItem> items;
         string? hubUrl = null;
@@ -179,7 +201,9 @@ public sealed class FeedAggregatorService
         if (source.IsScrape)
         {
             await FeedDomainThrottle.WaitForSlotAsync(source.Url, ct);
-            items = await FeedScraper.ScrapeAsync(source, ct);
+            await gate.WaitAsync(ct);
+            try { items = await FeedScraper.ScrapeAsync(source, ct); }
+            finally { gate.Release(); }
         }
         else
         {
@@ -192,7 +216,9 @@ public sealed class FeedAggregatorService
             {
                 await FeedDomainThrottle.WaitForSlotAsync(source.Url, ct);
                 resp?.Dispose();
-                resp = await client.GetAsync(source.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+                await gate.WaitAsync(ct);
+                try { resp = await client.GetAsync(source.Url, HttpCompletionOption.ResponseHeadersRead, ct); }
+                finally { gate.Release(); }
                 if (host is not null) FeedDomainThrottle.LearnCooldownFromResponse(host, resp);
                 if ((int)resp.StatusCode != 429) break;
 
@@ -242,7 +268,7 @@ public sealed class FeedAggregatorService
             items[i] = items[i] with { Tags = TagFor(items[i], vocab) };
 
         if (source.FullTextFetch && items.Count > 0)
-            items = await ApplyFullTextAsync(items, ct);
+            items = await ApplyFullTextAsync(items, gate, ct);
 
         return items;
     }
@@ -320,7 +346,7 @@ public sealed class FeedAggregatorService
     }
 
     /// <summary>Fetches the full article for the newest few items and attaches it as FullText, so summary-only feeds become readable in-app.</summary>
-    private async Task<List<FeedItem>> ApplyFullTextAsync(List<FeedItem> items, CancellationToken ct)
+    private async Task<List<FeedItem>> ApplyFullTextAsync(List<FeedItem> items, SemaphoreSlim requestGate, CancellationToken ct)
     {
         // Items whose own feed content was already substantial got FullText set at parse time (see
         // FeedXmlParser.FeedContentSubstantialThreshold) - no need to hit the network for those, and
@@ -335,7 +361,9 @@ public sealed class FeedAggregatorService
             await gate.WaitAsync(ct);
             try
             {
-                fullTexts[item.Link] = await _extractor.FetchFullTextAsync(item.Link, ct);
+                await requestGate.WaitAsync(ct);
+                try { fullTexts[item.Link] = await _extractor.FetchFullTextAsync(item.Link, ct); }
+                finally { requestGate.Release(); }
             }
             finally
             {
