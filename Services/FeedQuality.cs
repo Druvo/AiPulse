@@ -28,10 +28,10 @@ internal static class FeedQuality
 
     /// <summary>A hashtag timeline returns ~20 of the newest posts every poll, so left alone it outweighs every real news source in a
     /// recency-sorted list. Each poll keeps at most this many of its best (newest, on-topic) posts.</summary>
-    public const int MaxPerTimelinePoll = 3;
+    public const int MaxPerTimelinePoll = 2;
 
     /// <summary>How many of a hashtag timeline's posts the stored history keeps (the newest); older ones are social chatter, not news worth archiving for 90 days.</summary>
-    public const int MaxStoredPerTimeline = 15;
+    public const int MaxStoredPerTimeline = 10;
 
     private const int MinTextChars = 30;
 
