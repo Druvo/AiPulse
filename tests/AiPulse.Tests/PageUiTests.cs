@@ -165,7 +165,10 @@ public class PageUiTests
     [Fact]
     public void Every_settings_section_has_an_anchor_on_the_page()
     {
-        var page = Read("Components/Pages/Settings.razor");
+        // Some sections live in their own components (Components/Shared/Settings*Section.razor); the anchor may be in any of these files.
+        var page = Read("Components/Pages/Settings.razor")
+            + Read("Components/Shared/SettingsProfileSection.razor")
+            + Read("Components/Shared/SettingsIntegrationsSection.razor");
         foreach (var s in SettingsNav.Sections)
             Assert.Contains($"id=\"{s.Id}\"", page);
     }

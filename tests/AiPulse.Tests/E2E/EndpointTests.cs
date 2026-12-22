@@ -210,6 +210,24 @@ public class EndpointTests(AiPulseAppFactory app)
     }
 
     [Fact]
+    public async Task Settings_renders_the_profile_and_integrations_sections_for_a_signed_in_user()
+    {
+        // Both sections are separate components (SettingsProfileSection / SettingsIntegrationsSection); this proves they are still wired
+        // into the page and render their own content, not just that /settings answers 200.
+        var reader = await app.SignedInAs(AiPulseAppFactory.ReaderUser);
+        var html = await (await reader.GetAsync("/settings")).Content.ReadAsStringAsync();
+
+        Assert.Contains("id=\"profile\"", html);
+        Assert.Contains("Display name", html);
+        Assert.Contains("Save profile", html);
+        Assert.Contains($"/u/{AiPulseAppFactory.ReaderUser}", html);
+        Assert.Contains("id=\"integrations\"", html);
+        Assert.Contains("Mobile apps (Fever API)", html);
+        Assert.Contains("Export to Obsidian", html);
+        Assert.Contains("Quick capture (bookmarklet)", html);
+    }
+
+    [Fact]
     public async Task Whole_site_backup_download_is_admin_only()
     {
         var anonymous = await app.Anonymous().GetAsync("/backup/download");
