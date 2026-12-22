@@ -398,7 +398,7 @@ else if (_section == "github")
         </div>
     }
 }
-else if (_section == "try")
+else if (_section == "try" && _isAdmin)
 {
     @SystemBanner()
 
@@ -646,8 +646,14 @@ else if (_section == "try")
         ("benchmarks", "Benchmarks", "activity"),
     };
 
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    /// <summary>"Try a Model" talks to the host's own Ollama (installed models, pull, delete) and shows the host's RAM/GPU/disk, so it is
+    /// an operator tool: only signed-in admins ever see it or can reach its actions. Everyone else gets the public tabs only.</summary>
+    private bool _isAdmin;
+
     private IEnumerable<(string Key, string Label, string Icon)> VisibleSections =>
-        Kb.Packs.AiEnabled ? Sections : Sections.Where(s => s.Key == "github");
+        (Kb.Packs.AiEnabled ? Sections : Sections.Where(s => s.Key == "github")).Where(s => s.Key != "try" || _isAdmin);
 
     private string _section = "github";
     private bool _modelsLoading = true;
@@ -702,13 +708,18 @@ else if (_section == "try")
     private string _storagePath = "";
     private double? _storageFreeGb;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        if (TabParam is not null && ValidSections.Contains(TabParam) && (Kb.Packs.AiEnabled || TabParam == "github"))
+        _isAdmin = AuthState is not null && (await AuthState).User.IsInRole("Admin");
+
+        if (TabParam is not null && ValidSections.Contains(TabParam) && (Kb.Packs.AiEnabled || TabParam == "github") && (TabParam != "try" || _isAdmin))
             _section = TabParam;
 
-        (_ramGb, _vramGb, _gpuName) = SystemInfo.Detect();
-        (_storagePath, _storageFreeGb) = SystemInfo.DetectOllamaStorage();
+        if (_isAdmin)
+        {
+            (_ramGb, _vramGb, _gpuName) = SystemInfo.Detect();
+            (_storagePath, _storageFreeGb) = SystemInfo.DetectOllamaStorage();
+        }
 
         // Each data source loads and renders independently - a slow/unreachable one (Hugging Face and
         // GitHub are both third parties outside our control) no longer blocks the whole page behind one
@@ -716,8 +727,11 @@ else if (_section == "try")
         _ = LoadModelsAsync();
         _ = LoadReposAsync();
         _ = LoadDevelopersAsync();
-        _ = LoadGgufAsync();
-        _ = CheckOllama();
+        if (_isAdmin)
+        {
+            _ = LoadGgufAsync();   // only the Try a Model tab uses these
+            _ = CheckOllama();
+        }
     }
 
     private async Task LoadModelsAsync(bool force = false)
@@ -855,6 +869,7 @@ else if (_section == "try")
 
     private void SetSection(string section)
     {
+        if (section == "try" && !_isAdmin) return;
         _section = section;
         Nav.NavigateTo($"explore?tab={section}", replace: true);
     }
@@ -1004,6 +1019,7 @@ else if (_section == "try")
 
     private async Task PullModel(string slug)
     {
+        if (!_isAdmin) return;
         _pullingModel = slug;
         _pullProgress = null;
         StateHasChanged();
@@ -1028,6 +1044,7 @@ else if (_section == "try")
 
     private async Task RemoveModel(string name)
     {
+        if (!_isAdmin) return;
         await Ollama.DeleteModelAsync(name);
         _installedModels = await Ollama.GetInstalledModelsAsync();
     }
