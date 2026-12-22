@@ -23,6 +23,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AiPulse.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The test project lives inside this folder but is its own project (kept out of AiPulse.sln so the
          root "dotnet publish" used for deploys never builds or ships it). Without these removes, its
          sources would be compiled into the web app. -->

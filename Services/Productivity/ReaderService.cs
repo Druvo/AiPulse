@@ -84,7 +84,7 @@ public sealed class ReaderService
             var client = _http.CreateClient("feeds");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(12));
-            using var resp = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            using var resp = await WebFetch.GetAsync(client, uri, WebFetch.HtmlAccept, HttpCompletionOption.ResponseHeadersRead, cts.Token);
             if (!resp.IsSuccessStatusCode) return null;
             var type = resp.Content.Headers.ContentType?.MediaType ?? "";
             if (type.Length > 0 && !type.Contains("html", StringComparison.OrdinalIgnoreCase)) return null;

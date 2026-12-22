@@ -129,7 +129,7 @@
                     {
                         <span class="badge ctype-@ct.ToLowerInvariant()">@ct</span>
                     }
-                    @if (Item.Level is "Beginner" or "Advanced")
+                    @if (Item.Level is "Beginner" or "Advanced" && Item.ContentType != "Discussion")
                     {
                         <span class="badge level-@Item.Level.ToLowerInvariant()">@Item.Level</span>
                     }

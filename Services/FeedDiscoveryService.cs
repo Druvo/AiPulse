@@ -34,7 +34,7 @@ public sealed class FeedDiscoveryService
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(10));
-            html = await client.GetStringAsync(baseUri, cts.Token);
+            html = await WebFetch.GetHtmlAsync(client, baseUri, cts.Token);
         }
         catch (Exception ex)
         {

@@ -636,8 +636,21 @@
     private void ApplyResult(FeedResult live)
     {
         var liveLinks = new HashSet<string>(live.Items.Select(i => i.Link), StringComparer.OrdinalIgnoreCase);
+
+        // History is deduped against itself, and the live result against itself, but a story that dropped out of its first source's
+        // feed can still be in history under that link while the live result now carries it from another source. Hide the stored copy
+        // when the live one has the same normalised title within the same-story window (a dictionary lookup, not an all-pairs scan,
+        // because this runs on every progress tick).
+        var liveByKey = new Dictionary<string, List<DateTimeOffset>>();
+        foreach (var item in live.Items)
+            if (FeedDeduplicator.TitleKey(item.Title) is { } k)
+                (liveByKey.TryGetValue(k, out var times) ? times : liveByKey[k] = new()).Add(item.Published);
+        bool SameStoryAsLive(FeedItem h) =>
+            FeedDeduplicator.TitleKey(h.Title) is { } k && liveByKey.TryGetValue(k, out var times)
+            && times.Any(t => (t - h.Published).Duration() <= FeedDeduplicator.SameStoryWindow);
+
         var merged = live.Items
-            .Concat(History.Items.Where(i => !liveLinks.Contains(i.Link)))
+            .Concat(History.Items.Where(i => !liveLinks.Contains(i.Link) && !SameStoryAsLive(i)))
             .OrderByDescending(i => i.Published)
             .ToList();
         _result = new FeedResult { Items = merged, Errors = live.Errors, FetchedAt = live.FetchedAt };
