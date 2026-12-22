@@ -377,6 +377,26 @@ app.UseAntiforgery();
 app.UseAuthentication();
 app.UseAuthorization();
 
+// An account still using the random bootstrap password (printed once in the log) must set its own before doing anything else:
+// full page loads go to Settings until it is changed. Only navigations are redirected - the Blazor circuit, static files, the API and
+// sign-out are left alone so the Settings page itself (and signing out) keeps working.
+app.Use(async (ctx, next) =>
+{
+    var path = ctx.Request.Path;
+    if (HttpMethods.IsGet(ctx.Request.Method)
+        && ctx.User.Identity?.IsAuthenticated == true
+        && !path.StartsWithSegments("/settings") && !path.StartsWithSegments("/logout") && !path.StartsWithSegments("/_blazor")
+        && !path.StartsWithSegments("/_framework") && !path.StartsWithSegments("/_content") && !path.StartsWithSegments("/api")
+        && !path.StartsWithSegments("/health") && !path.Value!.Contains('.')
+        && int.TryParse(ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid)
+        && await ctx.RequestServices.GetRequiredService<UserService>().MustChangePasswordAsync(uid))
+    {
+        ctx.Response.Redirect("/settings?section=security&mustchange=1");
+        return;
+    }
+    await next();
+});
+
 // Unauthenticated on purpose - a reverse proxy or uptime monitor hits this without a session.
 app.MapHealthChecks("/health");
 app.MapOpsEndpoints();

@@ -40,6 +40,9 @@ public sealed class AppUser
     public int FailedLoginCount { get; set; }
     /// <summary>Set once FailedLoginCount hits the threshold; login is blocked until this passes, regardless of password correctness.</summary>
     public DateTimeOffset? LockoutUntil { get; set; }
+    /// <summary>True for an account whose password the operator never chose (the random bootstrap admin password printed in the log):
+    /// full page loads are redirected to Settings until it is changed.</summary>
+    public bool MustChangePassword { get; set; }
 }
 
 /// <summary>One admin-relevant event (login, lockout, role change, etc.), kept so Users.razor can show real

@@ -14,7 +14,19 @@ public enum LoginResult { Success, InvalidCredentials, PendingApproval, Disabled
 public sealed class UserService
 {
     private const int MaxFailedAttempts = 5;
-    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan MaxLockoutDuration = TimeSpan.FromMinutes(15);
+
+    /// <summary>
+    /// How long an account is locked after <paramref name="failedCount"/> wrong passwords in a row (a multiple of <see cref="MaxFailedAttempts"/>):
+    /// 1 min, then 2, 4, 8, capped at 15. A flat 15 minutes let anyone who knows a username (the admin's, say) keep that account locked out
+    /// with five guesses a quarter-hour; this makes that a minute-long nuisance, while sustained guessing still slows to roughly one try a
+    /// minute at the cap. The count resets on a successful login or when an admin clears the lockout.
+    /// </summary>
+    internal static TimeSpan LockoutFor(int failedCount)
+    {
+        var step = Math.Max(0, failedCount / MaxFailedAttempts - 1);
+        return TimeSpan.FromMinutes(Math.Min(MaxLockoutDuration.TotalMinutes, Math.Pow(2, Math.Min(step, 10))));
+    }
     private static readonly TimeSpan ResetTokenLifetime = TimeSpan.FromHours(1);
 
     private readonly IDbContextFactory<AiPulseDbContext> _dbFactory;
@@ -69,6 +81,7 @@ public sealed class UserService
         }
 
         string hash;
+        var mustChange = false;
         if (!string.IsNullOrWhiteSpace(_bootstrap.PasswordHash))
         {
             hash = _bootstrap.PasswordHash!;
@@ -79,6 +92,7 @@ public sealed class UserService
             // and print it once; the operator can set Auth:Password / Auth:PasswordHash to choose their own before first run.
             var generated = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(18)).Replace('+', 'A').Replace('/', 'b').TrimEnd('=');
             hash = PasswordHasher.Hash(generated);
+            mustChange = true;
             _log.LogWarning("Auth:Password is empty or the default. Generated a random password for '{Username}': {Password}  (shown once - change it after signing in, or set Auth:Password before first run).", _bootstrap.Username, generated);
         }
         else
@@ -91,10 +105,26 @@ public sealed class UserService
             Username = _bootstrap.Username,
             PasswordHash = hash,
             Role = UserRoles.Admin,
-            Status = UserStatuses.Approved
+            Status = UserStatuses.Approved,
+            MustChangePassword = mustChange
         });
         await db.SaveChangesAsync();
         _log.LogInformation("Bootstrapped first Admin account '{Username}' from appsettings Auth section.", _bootstrap.Username);
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (bool Must, DateTime At)> MustChangeCache = new();
+    private static void ForgetMustChange(int userId) => MustChangeCache.TryRemove(userId, out _);
+
+    /// <summary>True while this account still has the operator-never-chose-it password. Cached for 30 s so the per-request check
+    /// in the page-redirect middleware is a dictionary lookup, not a query; changing the password clears the entry at once.</summary>
+    public async Task<bool> MustChangePasswordAsync(int userId)
+    {
+        if (MustChangeCache.TryGetValue(userId, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromSeconds(30))
+            return hit.Must;
+        await using var db = await _dbFactory.CreateDbContextAsync();
+        var must = await db.Users.Where(u => u.Id == userId).Select(u => u.MustChangePassword).FirstOrDefaultAsync();
+        MustChangeCache[userId] = (must, DateTime.UtcNow);
+        return must;
     }
 
     public async Task<(LoginResult Result, AppUser? User)> TryLoginAsync(string? username, string? password)
@@ -121,12 +151,9 @@ public sealed class UserService
         if (string.IsNullOrEmpty(user.PasswordHash) || !PasswordHasher.Verify(password, user.PasswordHash))
         {
             user.FailedLoginCount++;
-            var lockedOutNow = user.FailedLoginCount >= MaxFailedAttempts;
+            var lockedOutNow = user.FailedLoginCount % MaxFailedAttempts == 0;
             if (lockedOutNow)
-            {
-                user.LockoutUntil = now + LockoutDuration;
-                user.FailedLoginCount = 0;
-            }
+                user.LockoutUntil = now + LockoutFor(user.FailedLoginCount); // count keeps climbing so the next lock is longer
             await db.SaveChangesAsync();
             await LogAuditAsync(db, lockedOutNow ? "Login.Lockout" : "Login.Failed", targetUser: user);
             return (lockedOutNow ? LoginResult.LockedOut : LoginResult.InvalidCredentials, null);
@@ -228,7 +255,9 @@ public sealed class UserService
 
         user.PasswordHash = PasswordHasher.Hash(newPassword);
         user.SecurityStamp = Guid.NewGuid().ToString("N");
+        user.MustChangePassword = false;
         await db.SaveChangesAsync();
+        ForgetMustChange(user.Id);
         await LogAuditAsync(db, "User.PasswordReset", targetUser: user);
         return (true, null);
     }
@@ -249,8 +278,10 @@ public sealed class UserService
         }
 
         user.PasswordHash = PasswordHasher.Hash(newPassword);
+        user.MustChangePassword = false;
         await InvalidateResetTokensAsync(db, user.Id);
         await db.SaveChangesAsync();
+        ForgetMustChange(user.Id);
         await LogAuditAsync(db, "User.PasswordChanged", targetUser: user, actorUser: user);
         return (true, null);
     }
@@ -446,11 +477,13 @@ public sealed class UserService
         if (user is null) return (false, "That reset link is invalid.");
 
         user.PasswordHash = PasswordHasher.Hash(newPassword);
+        user.MustChangePassword = false;
         user.SecurityStamp = Guid.NewGuid().ToString("N");
         reset.UsedAt = DateTimeOffset.UtcNow;
         // Any other link issued for this account (an older email, an admin-generated link) stops working too.
         await InvalidateResetTokensAsync(db, user.Id);
         await db.SaveChangesAsync();
+        ForgetMustChange(user.Id);
         await LogAuditAsync(db, "User.PasswordResetViaToken", targetUser: user);
         return (true, null);
     }
@@ -512,7 +545,8 @@ public sealed class UserService
                         "SecurityStamp" TEXT NOT NULL DEFAULT '',
                         "LastLoginAt" TEXT NULL,
                         "FailedLoginCount" INTEGER NOT NULL DEFAULT 0,
-                        "LockoutUntil" TEXT NULL
+                        "LockoutUntil" TEXT NULL,
+                        "MustChangePassword" INTEGER NOT NULL DEFAULT 0
                     )
                     """;
                 await create.ExecuteNonQueryAsync();
@@ -539,6 +573,7 @@ public sealed class UserService
                     ("LastLoginAt", "TEXT NULL"),
                     ("FailedLoginCount", "INTEGER NOT NULL DEFAULT 0"),
                     ("LockoutUntil", "TEXT NULL"),
+                    ("MustChangePassword", "INTEGER NOT NULL DEFAULT 0"),
                 };
                 foreach (var (name, def) in newColumns)
                 {

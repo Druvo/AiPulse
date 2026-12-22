@@ -72,6 +72,7 @@ public sealed partial class ReadingStateService
             Directory.CreateDirectory(dir);
             _path = Path.Combine(dir, "reading-state.json");
             _state = Load();
+            Remember();
         }
     }
 
@@ -91,6 +92,30 @@ public sealed partial class ReadingStateService
         // Caller holds _lock. Anonymous circuits have no backing file by design - see EnsureLoaded.
         // The file lock is shared with MobileReadingStore and the static Fever/capture helpers, and the write is atomic.
         if (_path is null) return;
-        lock (ReadingStateFile.LockFor(_path)) ReadingStateFile.Write(_path, _state!);
+        lock (ReadingStateFile.LockFor(_path))
+        {
+            // Something else (bookmarklet, mobile app, Fever, another tab) wrote the file since this tab last read or wrote it:
+            // fold its additions in first instead of overwriting them.
+            if (_baseline is not null && FileStamp(_path) != _stamp)
+                ReadingStateMerge.MergeExternal(_baseline, ReadingStateFile.Read(_path), _state!);
+            ReadingStateFile.Write(_path, _state!);
+            Remember();
+        }
+    }
+
+    // The state as it was when this tab last loaded or wrote the file (the merge's common ancestor), and the file's size/time then.
+    private ReadingState? _baseline;
+    private (long Ticks, long Length) _stamp;
+
+    private static (long Ticks, long Length) FileStamp(string path)
+    {
+        var fi = new FileInfo(path);
+        return fi.Exists ? (fi.LastWriteTimeUtc.Ticks, fi.Length) : (0, 0);
+    }
+
+    private void Remember()
+    {
+        _baseline = ReadingStateMerge.Clone(_state!);
+        _stamp = FileStamp(_path!);
     }
 }
