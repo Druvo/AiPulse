@@ -106,19 +106,14 @@ public partial class Settings
 
     private HashSet<string> _followedTags = new(StringComparer.OrdinalIgnoreCase);
 
-    private string? _profileDisplayName;
 
-    private string? _profileWebsiteUrl;
 
-    private string? _profileAvatarUrl;
 
-    private string? _profileBio;
 
     private string _newFilterPattern = "";
 
     private bool _newFilterIsRegex;
 
-    private string? _exportPath;
 
     private string _permission = "unknown";
 
@@ -126,13 +121,10 @@ public partial class Settings
 
     private string _webhookUrl = "";
 
-    private string _feverPassword = "";
 
-    private bool _feverSaved;
 
     private string _username = "";
 
-    private string _feverEndpointUrl = "";
 
     private string _newWidgetTitle = "";
 
@@ -152,9 +144,7 @@ public partial class Settings
 
     protected override void OnInitialized()
     {
-        _exportPath = Reading.ObsidianExportPath ?? Export.TargetDir;
         _webhookUrl = Reading.WebhookUrl ?? "";
-        _feverEndpointUrl = new Uri(new Uri(Nav.Uri), "/fever/").ToString();
     }
 
     protected override async Task OnInitializedAsync()
@@ -168,11 +158,6 @@ public partial class Settings
             _userId = uid;
             _followedTags = await Follow.GetFollowedTagsAsync(uid);
 
-            var profile = await Profile.GetProfileAsync(uid);
-            _profileDisplayName = profile.DisplayName;
-            _profileWebsiteUrl = profile.WebsiteUrl;
-            _profileAvatarUrl = profile.AvatarUrl;
-            _profileBio = profile.Bio;
         }
 
         _isAdmin = state.User.IsInRole("Admin");
@@ -276,38 +261,10 @@ public partial class Settings
         }
     }
 
-    private void SaveFeverPassword()
-    {
-        if (string.IsNullOrWhiteSpace(_feverPassword)) return;
-        Reading.SetFeverApiPassword(_username, _feverPassword);
-        _feverPassword = "";
-        _feverSaved = true;
-        Toasts.Show("Fever API password saved.");
-    }
-
-    private string CaptureBookmarklet
-    {
-        get
-        {
-            var captureUrl = $"{Nav.BaseUri.TrimEnd('/')}/capture";
-            var js = $"(function(){{var u=encodeURIComponent(location.href),t=encodeURIComponent(document.title);" +
-                     $"window.open('{captureUrl}?key={Reading.CaptureKey}&url='+u+'&title='+t,'{Site.Name.ToLowerInvariant()}capture','width=380,height=180');}})();";
-            return "javascript:" + js;
-        }
-    }
-
-    private void GenerateCaptureKey()
-    {
-        Reading.GenerateCaptureKey();
-        Toasts.Show("Quick capture is set up - drag the link to your bookmarks bar.");
-    }
-
-    private void RevokeCaptureKey()
-    {
-        Reading.ClearCaptureKey();
-        Toasts.Show("Capture link reset. The old bookmarklet no longer works.");
-    }
-
+ 
+ 
+ 
+ 
     private void SaveWebhook()
     {
         Reading.SetWebhookUrl(_webhookUrl);
@@ -377,12 +334,7 @@ public partial class Settings
 
     private void Remove(string k) => Reading.RemoveKeyword(k);
 
-    private async Task SaveProfileAsync()
-    {
-        await Profile.UpsertProfileAsync(_userId, _profileBio, _profileAvatarUrl, _profileWebsiteUrl, _profileDisplayName);
-        Toasts.Show("Public profile saved.");
-    }
-
+ 
     private async Task AddFollowedTagAsync()
     {
         if (string.IsNullOrWhiteSpace(_newFollowedTag)) return;
@@ -439,15 +391,5 @@ public partial class Settings
         });
     }
 
-    private void SavePath()
-    {
-        Reading.SetObsidianExportPath(_exportPath);
-        Toasts.Show("Export folder saved.");
-    }
-
-    private void ExportNow()
-    {
-        var path = Export.ExportReadingList();
-        Toasts.Show($"Exported {Reading.Bookmarks.Count} item(s) to {path}");
-    }
-}
+ 
+ }

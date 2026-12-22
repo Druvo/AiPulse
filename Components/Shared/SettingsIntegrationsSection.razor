@@ -1,0 +1,134 @@
+@inject ReadingStateService Reading
+@inject ObsidianExportService Export
+@inject NavigationManager Nav
+@inject ToastService Toasts
+
+@* The "Integrations" section of Settings: API tokens, the Fever API password, the quick-capture bookmarklet and the Obsidian export.
+   Split out of Settings.razor; the section's styles live in Settings.razor.css and reach it through ::deep. *@
+
+<section class="settings-section" id="integrations" aria-labelledby="integrations-h">
+    <header class="section-head">
+        <h2 id="integrations-h"><Icon Name="webhook" Size="20" /> Integrations</h2>
+        <p>Read @Site.Name from other apps and export what you save.</p>
+    </header>
+
+    <ApiTokensSettings />
+
+    <div class="set-card">
+        <h3 class="set-title"><Icon Name="rss" Size="16" /> Mobile apps (Fever API)</h3>
+        <p class="set-help">
+            For RSS apps that support the <strong>Fever API</strong> (Reeder, ReadKit, Fiery Feeds and others).
+            This password is separate from your login password.
+            @if (Reading.FeverApiKey is not null)
+            {
+                <span class="status-chip chip-ok ms-1">enabled</span>
+            }
+        </p>
+        <div class="input-group add-row">
+            <label class="visually-hidden" for="fever-pw">Fever API password</label>
+            <input id="fever-pw" type="password" class="form-control" placeholder="Fever API password" autocomplete="new-password" @bind="_feverPassword" @bind:event="oninput" />
+            <button class="btn btn-primary" @onclick="SaveFeverPassword" disabled="@string.IsNullOrWhiteSpace(_feverPassword)">Save</button>
+        </div>
+        @if (_feverSaved)
+        {
+            <div class="alert alert-success py-2 small mb-0" role="status">
+                Saved. In your RSS app use server <code>@_feverEndpointUrl</code>, username <code>@Username</code> and the password you just set.
+            </div>
+        }
+    </div>
+
+    <div class="set-card">
+        <h3 class="set-title"><Icon Name="bookmark" Size="16" /> Quick capture (bookmarklet)</h3>
+        <p class="set-help">
+            Save any page to your Reading List straight from that page - no need to open @Site.Name first.
+            @if (Reading.CaptureKey is not null)
+            {
+                <span class="status-chip chip-ok ms-1">enabled</span>
+            }
+        </p>
+        @if (Reading.CaptureKey is null)
+        {
+            <button class="btn btn-primary" @onclick="GenerateCaptureKey">Set up quick capture</button>
+        }
+        else
+        {
+            <p class="mb-1">
+                Drag this link to your bookmarks bar, then click it on any page you want to save:
+            </p>
+            <p><a class="btn btn-outline-primary" href="@CaptureBookmarklet"><Icon Name="bookmark" Size="14" /> Save to @Site.Name</a></p>
+            <p class="set-help mb-1">Anyone who has this exact link can save pages as you - don't share it or post it publicly.</p>
+            <button class="btn btn-sm btn-outline-danger" type="button" @onclick="RevokeCaptureKey">Reset capture link</button>
+        }
+    </div>
+
+    <div class="set-card">
+        <h3 class="set-title"><Icon Name="download" Size="16" /> Export to Obsidian</h3>
+        <p class="set-help">Folder to write <code>AiPulse Reading List.md</code> into. Point this at your Obsidian vault to export there.</p>
+        <div class="input-group add-row">
+            <label class="visually-hidden" for="export-path">Export folder</label>
+            <input id="export-path" class="form-control" placeholder="@Export.TargetDir" @bind="_exportPath" />
+            <button class="btn btn-primary" @onclick="SavePath">Save</button>
+        </div>
+        <button class="btn btn-outline-success" @onclick="ExportNow"><Icon Name="download" Size="15" /> Export reading list now</button>
+    </div>
+    @* ANCHOR: integrations-extra - add further integrations here *@
+</section>
+
+@code {
+    [Parameter] public string Username { get; set; } = "";
+
+    private string? _exportPath;
+    private string _feverPassword = "";
+    private bool _feverSaved;
+    private string _feverEndpointUrl = "";
+
+    protected override void OnInitialized()
+    {
+        _exportPath = Reading.ObsidianExportPath ?? Export.TargetDir;
+        _feverEndpointUrl = new Uri(new Uri(Nav.Uri), "/fever/").ToString();
+    }
+
+    private void SaveFeverPassword()
+    {
+        if (string.IsNullOrWhiteSpace(_feverPassword)) return;
+        Reading.SetFeverApiPassword(Username, _feverPassword);
+        _feverPassword = "";
+        _feverSaved = true;
+        Toasts.Show("Fever API password saved.");
+    }
+
+    private string CaptureBookmarklet
+    {
+        get
+        {
+            var captureUrl = $"{Nav.BaseUri.TrimEnd('/')}/capture";
+            var js = $"(function(){{var u=encodeURIComponent(location.href),t=encodeURIComponent(document.title);" +
+                     $"window.open('{captureUrl}?key={Reading.CaptureKey}&url='+u+'&title='+t,'{Site.Name.ToLowerInvariant()}capture','width=380,height=180');}})();";
+            return "javascript:" + js;
+        }
+    }
+
+    private void GenerateCaptureKey()
+    {
+        Reading.GenerateCaptureKey();
+        Toasts.Show("Quick capture is set up - drag the link to your bookmarks bar.");
+    }
+
+    private void RevokeCaptureKey()
+    {
+        Reading.ClearCaptureKey();
+        Toasts.Show("Capture link reset. The old bookmarklet no longer works.");
+    }
+
+    private void SavePath()
+    {
+        Reading.SetObsidianExportPath(_exportPath);
+        Toasts.Show("Export folder saved.");
+    }
+
+    private void ExportNow()
+    {
+        var path = Export.ExportReadingList();
+        Toasts.Show($"Exported {Reading.Bookmarks.Count} item(s) to {path}");
+    }
+}

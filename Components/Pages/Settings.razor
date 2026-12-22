@@ -4,7 +4,6 @@
 @rendermode InteractiveServer
 @implements IAsyncDisposable
 @inject ReadingStateService Reading
-@inject ObsidianExportService Export
 @inject WebhookService Webhooks
 @inject UserService UserSvc
 @inject AuthenticationStateProvider AuthState
@@ -14,7 +13,6 @@
 @inject KnowledgeBaseService Kb
 @inject OAuthSettingsService OAuthSettings
 @inject FollowService Follow
-@inject ProfileService Profile
 
 <PageTitle>@Site.Name · Settings</PageTitle>
 
@@ -57,54 +55,7 @@
     <div class="settings-content">
 
         @* ============================== PROFILE ============================== *@
-        <section class="settings-section" id="profile" aria-labelledby="profile-h">
-            <header class="section-head">
-                <h2 id="profile-h"><Icon Name="user" Size="20" /> Profile</h2>
-                <p>How you appear to others on @Site.Name.</p>
-            </header>
-
-            <div class="set-card">
-                <div class="profile-id">
-                    <span class="avatar" aria-hidden="true">
-                        @if (!string.IsNullOrWhiteSpace(_profileAvatarUrl))
-                        {
-                            <img src="@_profileAvatarUrl" alt="" />
-                        }
-                        else
-                        {
-                            @AdminTable.Initial(_username)
-                        }
-                    </span>
-                    <div class="min-w-0">
-                        <p class="profile-name">@(string.IsNullOrWhiteSpace(_profileDisplayName) ? _username : _profileDisplayName)</p>
-                        <p class="set-help mb-0">Signed in as <strong>@_username</strong> · public page <a href="@($"u/{_username}")" target="_blank" rel="noopener">/u/@_username</a></p>
-                    </div>
-                </div>
-                <p class="set-help">Everything below is visible to anyone, signed in or not.</p>
-                <div class="form-grid">
-                    <div>
-                        <label class="set-label" for="pf-name">Display name</label>
-                        <input id="pf-name" class="form-control" placeholder="Defaults to your username" @bind="_profileDisplayName" />
-                    </div>
-                    <div>
-                        <label class="set-label" for="pf-site">Website</label>
-                        <input id="pf-site" class="form-control" type="url" inputmode="url" placeholder="https://…" @bind="_profileWebsiteUrl" />
-                    </div>
-                    <div class="span-2">
-                        <label class="set-label" for="pf-avatar">Avatar image URL</label>
-                        <input id="pf-avatar" class="form-control" type="url" inputmode="url" placeholder="https://… (optional)" @bind="_profileAvatarUrl" />
-                    </div>
-                    <div class="span-2">
-                        <label class="set-label" for="pf-bio">Bio</label>
-                        <textarea id="pf-bio" class="form-control" rows="3" placeholder="A line or two about you (optional)" @bind="_profileBio"></textarea>
-                    </div>
-                </div>
-                <div class="set-actions">
-                    <button class="btn btn-primary" @onclick="SaveProfileAsync">Save profile</button>
-                </div>
-            </div>
-            @* ANCHOR: profile-extra - add further profile settings here *@
-        </section>
+        <SettingsProfileSection UserId="_userId" Username="@_username" />
 
         @* ============================== FEED & FILTERS ============================== *@
         <section class="settings-section" id="feed" aria-labelledby="feed-h">
@@ -397,73 +348,7 @@
         </section>
 
         @* ============================== INTEGRATIONS ============================== *@
-        <section class="settings-section" id="integrations" aria-labelledby="integrations-h">
-            <header class="section-head">
-                <h2 id="integrations-h"><Icon Name="webhook" Size="20" /> Integrations</h2>
-                <p>Read @Site.Name from other apps and export what you save.</p>
-            </header>
-
-            <ApiTokensSettings />
-
-            <div class="set-card">
-                <h3 class="set-title"><Icon Name="rss" Size="16" /> Mobile apps (Fever API)</h3>
-                <p class="set-help">
-                    For RSS apps that support the <strong>Fever API</strong> (Reeder, ReadKit, Fiery Feeds and others).
-                    This password is separate from your login password.
-                    @if (Reading.FeverApiKey is not null)
-                    {
-                        <span class="status-chip chip-ok ms-1">enabled</span>
-                    }
-                </p>
-                <div class="input-group add-row">
-                    <label class="visually-hidden" for="fever-pw">Fever API password</label>
-                    <input id="fever-pw" type="password" class="form-control" placeholder="Fever API password" autocomplete="new-password" @bind="_feverPassword" @bind:event="oninput" />
-                    <button class="btn btn-primary" @onclick="SaveFeverPassword" disabled="@string.IsNullOrWhiteSpace(_feverPassword)">Save</button>
-                </div>
-                @if (_feverSaved)
-                {
-                    <div class="alert alert-success py-2 small mb-0" role="status">
-                        Saved. In your RSS app use server <code>@_feverEndpointUrl</code>, username <code>@_username</code> and the password you just set.
-                    </div>
-                }
-            </div>
-
-            <div class="set-card">
-                <h3 class="set-title"><Icon Name="bookmark" Size="16" /> Quick capture (bookmarklet)</h3>
-                <p class="set-help">
-                    Save any page to your Reading List straight from that page - no need to open @Site.Name first.
-                    @if (Reading.CaptureKey is not null)
-                    {
-                        <span class="status-chip chip-ok ms-1">enabled</span>
-                    }
-                </p>
-                @if (Reading.CaptureKey is null)
-                {
-                    <button class="btn btn-primary" @onclick="GenerateCaptureKey">Set up quick capture</button>
-                }
-                else
-                {
-                    <p class="mb-1">
-                        Drag this link to your bookmarks bar, then click it on any page you want to save:
-                    </p>
-                    <p><a class="btn btn-outline-primary" href="@CaptureBookmarklet"><Icon Name="bookmark" Size="14" /> Save to @Site.Name</a></p>
-                    <p class="set-help mb-1">Anyone who has this exact link can save pages as you - don't share it or post it publicly.</p>
-                    <button class="btn btn-sm btn-outline-danger" type="button" @onclick="RevokeCaptureKey">Reset capture link</button>
-                }
-            </div>
-
-            <div class="set-card">
-                <h3 class="set-title"><Icon Name="download" Size="16" /> Export to Obsidian</h3>
-                <p class="set-help">Folder to write <code>AiPulse Reading List.md</code> into. Point this at your Obsidian vault to export there.</p>
-                <div class="input-group add-row">
-                    <label class="visually-hidden" for="export-path">Export folder</label>
-                    <input id="export-path" class="form-control" placeholder="@Export.TargetDir" @bind="_exportPath" />
-                    <button class="btn btn-primary" @onclick="SavePath">Save</button>
-                </div>
-                <button class="btn btn-outline-success" @onclick="ExportNow"><Icon Name="download" Size="15" /> Export reading list now</button>
-            </div>
-            @* ANCHOR: integrations-extra - add further integrations here *@
-        </section>
+        <SettingsIntegrationsSection Username="@_username" />
 
         @* ============================== SECURITY ============================== *@
         <section class="settings-section" id="security" aria-labelledby="security-h">

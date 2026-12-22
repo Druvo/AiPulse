@@ -1,0 +1,81 @@
+@inject ProfileService Profile
+@inject ToastService Toasts
+
+@* The "Profile" section of Settings: display name, website, avatar and bio shown on the public /u/<name> page.
+   Split out of Settings.razor; the section's styles live in Settings.razor.css and reach it through ::deep. *@
+
+<section class="settings-section" id="profile" aria-labelledby="profile-h">
+    <header class="section-head">
+        <h2 id="profile-h"><Icon Name="user" Size="20" /> Profile</h2>
+        <p>How you appear to others on @Site.Name.</p>
+    </header>
+
+    <div class="set-card">
+        <div class="profile-id">
+            <span class="avatar" aria-hidden="true">
+                @if (!string.IsNullOrWhiteSpace(_profileAvatarUrl))
+                {
+                    <img src="@_profileAvatarUrl" alt="" />
+                }
+                else
+                {
+                    @AdminTable.Initial(Username)
+                }
+            </span>
+            <div class="min-w-0">
+                <p class="profile-name">@(string.IsNullOrWhiteSpace(_profileDisplayName) ? Username : _profileDisplayName)</p>
+                <p class="set-help mb-0">Signed in as <strong>@Username</strong> · public page <a href="@($"u/{Username}")" target="_blank" rel="noopener">/u/@Username</a></p>
+            </div>
+        </div>
+        <p class="set-help">Everything below is visible to anyone, signed in or not.</p>
+        <div class="form-grid">
+            <div>
+                <label class="set-label" for="pf-name">Display name</label>
+                <input id="pf-name" class="form-control" placeholder="Defaults to your username" @bind="_profileDisplayName" />
+            </div>
+            <div>
+                <label class="set-label" for="pf-site">Website</label>
+                <input id="pf-site" class="form-control" type="url" inputmode="url" placeholder="https://…" @bind="_profileWebsiteUrl" />
+            </div>
+            <div class="span-2">
+                <label class="set-label" for="pf-avatar">Avatar image URL</label>
+                <input id="pf-avatar" class="form-control" type="url" inputmode="url" placeholder="https://… (optional)" @bind="_profileAvatarUrl" />
+            </div>
+            <div class="span-2">
+                <label class="set-label" for="pf-bio">Bio</label>
+                <textarea id="pf-bio" class="form-control" rows="3" placeholder="A line or two about you (optional)" @bind="_profileBio"></textarea>
+            </div>
+        </div>
+        <div class="set-actions">
+            <button class="btn btn-primary" @onclick="SaveProfileAsync">Save profile</button>
+        </div>
+    </div>
+    @* ANCHOR: profile-extra - add further profile settings here *@
+</section>
+
+@code {
+    /// <summary>The signed-in user's id; 0 when it could not be read, in which case saving does nothing.</summary>
+    [Parameter] public int UserId { get; set; }
+    [Parameter] public string Username { get; set; } = "";
+
+    private string? _profileDisplayName;
+    private string? _profileWebsiteUrl;
+    private string? _profileAvatarUrl;
+    private string? _profileBio;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (UserId <= 0) return;
+        var profile = await Profile.GetProfileAsync(UserId);
+        _profileDisplayName = profile.DisplayName;
+        _profileWebsiteUrl = profile.WebsiteUrl;
+        _profileAvatarUrl = profile.AvatarUrl;
+        _profileBio = profile.Bio;
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        await Profile.UpsertProfileAsync(UserId, _profileBio, _profileAvatarUrl, _profileWebsiteUrl, _profileDisplayName);
+        Toasts.Show("Public profile saved.");
+    }
+}
