@@ -84,10 +84,8 @@ public static class ApiTokenFormat
 
 /// <summary>
 /// Create, list, revoke and validate personal API tokens. Stored in the ApiTokens table of App_Data/aipulse.db through plain
-/// SQL on the app's own SQLite connection, so the shared EF model (and every other feature's migrations) is untouched. The table
-/// is created on first use with the same "check sqlite_master, CREATE if missing, PRAGMA table_info and ALTER in any missing
-/// column" pattern as UserService.EnsureSchemaAsync, so it works on fresh installs and on databases created long before tokens
-/// existed. Stateless apart from that one-time schema check, so both the API and the Settings component can construct one.
+/// SQL on the app's own SQLite connection; the table itself is defined by the EF model (<see cref="Models.ApiTokenRecord"/>) and
+/// created by migrations, which are applied on first use. Stateless apart from that, so both the API and the Settings component can construct one.
 /// </summary>
 public sealed class ApiTokenService
 {
@@ -97,9 +95,6 @@ public sealed class ApiTokenService
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromDays(366);
     /// <summary>LastUsedAt is a hint, not an audit log: write it at most once a minute per token so busy clients do not turn every read into a write.</summary>
     public static readonly TimeSpan LastUsedResolution = TimeSpan.FromMinutes(1);
-
-    private static readonly HashSet<string> EnsuredDatabases = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly SemaphoreSlim SchemaLock = new(1, 1);
 
     private readonly IDbContextFactory<AiPulseDbContext> _dbFactory;
     private readonly TimeProvider _time;
@@ -254,88 +249,16 @@ public sealed class ApiTokenService
     {
         string connectionString;
         await using (var db = await _dbFactory.CreateDbContextAsync())
+        {
             connectionString = db.Database.GetConnectionString() ?? throw new InvalidOperationException("No SQLite connection string configured.");
+            await Data.SchemaMigrator.EnsureAsync(db);
+        }
 
         var conn = new SqliteConnection(connectionString);
         await conn.OpenAsync();
-        await EnsureSchemaAsync(conn, connectionString);
         return conn;
     }
 
-    /// <summary>Creates ApiTokens (and its indexes) when missing and adds any column a newer version introduced. Idempotent.</summary>
-    internal static async Task EnsureSchemaAsync(SqliteConnection conn, string key)
-    {
-        lock (EnsuredDatabases) if (EnsuredDatabases.Contains(key)) return;
-        await SchemaLock.WaitAsync();
-        try
-        {
-            lock (EnsuredDatabases) if (EnsuredDatabases.Contains(key)) return;
-
-            await using (var check = conn.CreateCommand())
-            {
-                check.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='ApiTokens'";
-                var exists = Convert.ToInt64(await check.ExecuteScalarAsync()) > 0;
-                if (!exists)
-                {
-                    await using var create = conn.CreateCommand();
-                    create.CommandText = """
-                        CREATE TABLE IF NOT EXISTS "ApiTokens" (
-                            "Id" INTEGER NOT NULL CONSTRAINT "PK_ApiTokens" PRIMARY KEY AUTOINCREMENT,
-                            "UserId" INTEGER NOT NULL,
-                            "Name" TEXT NOT NULL,
-                            "Prefix" TEXT NOT NULL,
-                            "TokenHash" TEXT NOT NULL,
-                            "Scopes" TEXT NOT NULL DEFAULT 'read',
-                            "CreatedAt" TEXT NOT NULL,
-                            "ExpiresAt" TEXT NULL,
-                            "LastUsedAt" TEXT NULL,
-                            "RevokedAt" TEXT NULL
-                        )
-                        """;
-                    await create.ExecuteNonQueryAsync();
-                }
-                else
-                {
-                    var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    await using (var pragma = conn.CreateCommand())
-                    {
-                        pragma.CommandText = "PRAGMA table_info(ApiTokens)";
-                        await using var reader = await pragma.ExecuteReaderAsync();
-                        while (await reader.ReadAsync()) existingCols.Add(reader.GetString(reader.GetOrdinal("name")));
-                    }
-                    var columns = new (string Name, string Def)[]
-                    {
-                        ("Scopes", "TEXT NOT NULL DEFAULT 'read'"),
-                        ("ExpiresAt", "TEXT NULL"),
-                        ("LastUsedAt", "TEXT NULL"),
-                        ("RevokedAt", "TEXT NULL"),
-                    };
-                    foreach (var (name, def) in columns)
-                    {
-                        if (existingCols.Contains(name)) continue;
-                        await using var alter = conn.CreateCommand();
-                        alter.CommandText = $"""ALTER TABLE "ApiTokens" ADD COLUMN "{name}" {def}""";
-                        await alter.ExecuteNonQueryAsync();
-                    }
-                }
-            }
-
-            await using (var index = conn.CreateCommand())
-            {
-                index.CommandText = """
-                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_ApiTokens_TokenHash" ON "ApiTokens" ("TokenHash");
-                    CREATE INDEX IF NOT EXISTS "IX_ApiTokens_UserId" ON "ApiTokens" ("UserId");
-                    """;
-                await index.ExecuteNonQueryAsync();
-            }
-
-            lock (EnsuredDatabases) EnsuredDatabases.Add(key);
-        }
-        finally
-        {
-            SchemaLock.Release();
-        }
-    }
 
     private static ApiTokenInfo ReadInfo(SqliteDataReader r) => new(
         r.GetInt32(0), r.GetInt32(1), r.GetString(2), r.GetString(3), r.GetString(4),

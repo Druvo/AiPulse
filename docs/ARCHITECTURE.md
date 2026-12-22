@@ -72,7 +72,7 @@ backup and restore.
 
 | Path | Contents |
 |---|---|
-| `App_Data/aipulse.db` (+ `-wal`/`-shm`) | SQLite tables: Sources, Users, AuditLog, PasswordResetTokens, OAuthProviderSettings, ExternalLogins, ChatSessions/ChatMessages, ModelUsage, WebSubSubscriptions, FreeApis/FreeApiCandidates/DiscoveryRunLog, ContentCandidates, Follows, Comments, UserProfiles. The schema is made with `EnsureCreated`, and tables or columns added later are created by hand at startup (see `UserService.EnsureSchemaAsync` and `KnowledgeBaseService.EnsureSourceColumnsAsync`). There are no EF migrations. |
+| `App_Data/aipulse.db` (+ `-wal`/`-shm`) | SQLite tables: Sources, Users, AuditLog, PasswordResetTokens, OAuthProviderSettings, ExternalLogins, ChatSessions/ChatMessages, ModelUsage, WebSubSubscriptions, FreeApis/FreeApiCandidates/DiscoveryRunLog, ContentCandidates, Follows, Comments, UserProfiles. The schema is owned by EF Core migrations (`Migrations/Main`, plus `Migrations/Productivity` for the productivity tables, which keep their own `__EFMigrationsHistory_Productivity`). `SchemaMigrator` applies them at startup and adopts databases built by the older hand-written DDL by adding anything missing and recording `InitialCreate` as applied. |
 | `App_Data/dp-keys/` | ASP.NET Data Protection keys. They sign auth cookies and encrypt stored OAuth secrets. If you lose them, everyone is signed out and OAuth secrets must be re-entered. |
 | `App_Data/feed-history.json` | Deduped item history (90 days) |
 | `App_Data/source-health.json` | Per-source daily success, last error and response times (30 days) |

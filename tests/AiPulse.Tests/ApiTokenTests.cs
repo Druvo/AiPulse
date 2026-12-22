@@ -310,25 +310,28 @@ public class ApiTokenServiceTests
     }
 
     [Fact]
-    public async Task Schema_is_created_on_an_existing_database_that_predates_tokens()
+    public async Task Schema_comes_from_migrations_including_the_token_indexes()
     {
         await using var db = await TempDb.CreateAsync();
-        Assert.Equal(0, await db.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE name='ApiTokens'"));
-
         var user = await db.UserAsync("sam");
         await db.Tokens().ListAsync(user.Id);
 
         Assert.Equal(1, await db.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='ApiTokens'"));
         Assert.Equal(1, await db.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_ApiTokens_TokenHash'"));
-        // Existing tables and rows are untouched.
-        Assert.True(await db.ScalarAsync("SELECT COUNT(*) FROM Users") >= 2);
+        Assert.Equal(1, await db.ScalarAsync("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='IX_ApiTokens_UserId'"));
     }
 
     [Fact]
     public async Task An_older_tokens_table_missing_columns_is_upgraded_in_place_keeping_its_rows()
     {
-        await using var db = await TempDb.CreateAsync();
-        var user = await db.UserAsync("tess");
+        // A database from before migrations: an old Users table (no later columns) and an old ApiTokens table (no Scopes/Expiry/...).
+        await using var db = await TempDb.CreateAsync(bootstrapUsers: false);
+        await db.ExecAsync("""
+            CREATE TABLE "Users" ("Id" INTEGER NOT NULL CONSTRAINT "PK_Users" PRIMARY KEY AUTOINCREMENT, "Username" TEXT NOT NULL, "PasswordHash" TEXT NOT NULL,
+                                  "Role" TEXT NOT NULL, "Status" TEXT NOT NULL, "CreatedAt" TEXT NOT NULL)
+            """);
+        await db.ExecAsync("""INSERT INTO "Users" ("Username","PasswordHash","Role","Status","CreatedAt") VALUES ('tess','x','User','Approved','2026-01-01T00:00:00.0000000+00:00')""");
+        const int userId = 1;
         await db.ExecAsync("""
             CREATE TABLE "ApiTokens" ("Id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "UserId" INTEGER NOT NULL, "Name" TEXT NOT NULL,
                                       "Prefix" TEXT NOT NULL, "TokenHash" TEXT NOT NULL, "CreatedAt" TEXT NOT NULL)
@@ -336,11 +339,11 @@ public class ApiTokenServiceTests
         var legacyToken = ApiTokenFormat.Generate();
         await db.ExecAsync($"""
             INSERT INTO "ApiTokens" ("UserId","Name","Prefix","TokenHash","CreatedAt")
-            VALUES ({user.Id}, 'legacy', '{ApiTokenFormat.DisplayPrefix(legacyToken)}', '{ApiTokenFormat.Hash(legacyToken)}', '2026-01-01T00:00:00.0000000+00:00')
+            VALUES ({userId}, 'legacy', '{ApiTokenFormat.DisplayPrefix(legacyToken)}', '{ApiTokenFormat.Hash(legacyToken)}', '2026-01-01T00:00:00.0000000+00:00')
             """);
 
         var tokens = db.Tokens();
-        var listed = (await tokens.ListAsync(user.Id)).Single();
+        var listed = (await tokens.ListAsync(userId)).Single();
         Assert.Equal("legacy", listed.Name);
         Assert.Equal("read", listed.Scopes); // the added column's default
         Assert.Null(listed.ExpiresAt);

@@ -655,6 +655,12 @@ app.MapRazorComponents<App>()
 // Ensure the sources DB exists and is seeded from Data/sources.json on first run.
 using (var scope = app.Services.CreateScope())
 {
+    // Schema first: apply EF Core migrations (creating the database, or adopting one built by the older hand-written DDL).
+    await using (var mainDb = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AiPulseDbContext>>().CreateDbContextAsync())
+        await AiPulse.Services.Data.SchemaMigrator.EnsureAsync(mainDb);
+    await using (var productivityDb = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<AiPulse.Services.Productivity.ProductivityDbContext>>().CreateDbContextAsync())
+        await AiPulse.Services.Data.SchemaMigrator.EnsureAsync(productivityDb);
+
     var kb = scope.ServiceProvider.GetRequiredService<KnowledgeBaseService>();
     await kb.InitializeSourcesAsync();
     await kb.InitializeFreeApisAsync();

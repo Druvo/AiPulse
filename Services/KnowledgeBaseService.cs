@@ -92,8 +92,7 @@ public sealed class KnowledgeBaseService
     public async Task InitializeSourcesAsync()
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
-        await db.Database.EnsureCreatedAsync();
-        await EnsureSourceColumnsAsync(db);
+        await Data.SchemaMigrator.EnsureAsync(db);
 
         if (!await db.Sources.AnyAsync())
         {
@@ -188,162 +187,7 @@ public sealed class KnowledgeBaseService
         _packs.MarkApplied(packId);
     }
 
-    /// <summary>
-    /// EnsureCreated only builds the schema for a brand-new DB - an existing Sources table (from before
-    /// full-text-fetch/scrape support existed) won't automatically gain the new columns, so add them
-    /// directly if missing.
-    /// </summary>
-    private static async Task EnsureSourceColumnsAsync(AiPulseDbContext db)
-    {
-        var conn = db.Database.GetDbConnection();
-        await conn.OpenAsync();
 
-        var newColumns = new (string Name, string Def)[]
-        {
-            ("FullTextFetch", "INTEGER NOT NULL DEFAULT 0"),
-            ("AiOnly", "INTEGER NOT NULL DEFAULT 0"),
-            ("IsScrape", "INTEGER NOT NULL DEFAULT 0"),
-            ("ScrapeItemXPath", "TEXT NULL"),
-            ("ScrapeTitleXPath", "TEXT NULL"),
-            ("ScrapeLinkXPath", "TEXT NULL"),
-            ("ScrapeDateXPath", "TEXT NULL")
-        };
-
-        await using var pragma = conn.CreateCommand();
-        pragma.CommandText = "PRAGMA table_info(Sources)";
-        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        await using (var reader = await pragma.ExecuteReaderAsync())
-        {
-            while (await reader.ReadAsync())
-                existing.Add(reader.GetString(reader.GetOrdinal("name")));
-        }
-
-        foreach (var (name, def) in newColumns)
-        {
-            if (existing.Contains(name)) continue;
-            await using var alter = conn.CreateCommand();
-            alter.CommandText = $"""ALTER TABLE "Sources" ADD COLUMN "{name}" {def}""";
-            await alter.ExecuteNonQueryAsync();
-        }
-    }
-
-    /// <summary>
-    /// Same problem as <see cref="EnsureSourceColumnsAsync"/> but for whole new tables instead of new
-    /// columns - EnsureCreatedAsync only builds tables for a brand-new (empty) database; an install with an
-    /// existing App_Data/aipulse.db won't gain FreeApis/FreeApiCandidates automatically just because they're
-    /// new DbSets. Checked against sqlite_master and only created if actually missing, so this is a no-op
-    /// (and safe to call every startup) on both a genuinely fresh DB, where EnsureCreatedAsync already made
-    /// them, and a repeat run where this method already made them.
-    /// </summary>
-    private static async Task EnsureFreeApiTablesAsync(AiPulseDbContext db)
-    {
-        var conn = db.Database.GetDbConnection();
-        if (conn.State != System.Data.ConnectionState.Open) await conn.OpenAsync();
-
-        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        await using (var check = conn.CreateCommand())
-        {
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('FreeApis','FreeApiCandidates','DiscoveryRunLog','ContentCandidates')";
-            await using var reader = await check.ExecuteReaderAsync();
-            while (await reader.ReadAsync())
-                existing.Add(reader.GetString(0));
-        }
-
-        if (!existing.Contains("FreeApis"))
-        {
-            await using var create = conn.CreateCommand();
-            create.CommandText = """
-                CREATE TABLE "FreeApis" (
-                    "Id" INTEGER NOT NULL CONSTRAINT "PK_FreeApis" PRIMARY KEY AUTOINCREMENT,
-                    "Name" TEXT NOT NULL,
-                    "Category" TEXT NOT NULL,
-                    "FreeTierSummary" TEXT NOT NULL,
-                    "Models" TEXT NOT NULL,
-                    "RateLimit" TEXT NOT NULL DEFAULT '',
-                    "SignupUrl" TEXT NOT NULL,
-                    "HowToUse" TEXT NOT NULL DEFAULT '',
-                    "OpenAiCompatible" INTEGER NOT NULL DEFAULT 0,
-                    "DocsUrl" TEXT NULL,
-                    "LastVerified" TEXT NOT NULL,
-                    "NeedsReview" INTEGER NOT NULL DEFAULT 0,
-                    "NeedsReviewReason" TEXT NULL
-                )
-                """;
-            await create.ExecuteNonQueryAsync();
-        }
-
-        if (!existing.Contains("FreeApiCandidates"))
-        {
-            await using var create = conn.CreateCommand();
-            create.CommandText = """
-                CREATE TABLE "FreeApiCandidates" (
-                    "Id" INTEGER NOT NULL CONSTRAINT "PK_FreeApiCandidates" PRIMARY KEY AUTOINCREMENT,
-                    "Name" TEXT NOT NULL,
-                    "SourceUrl" TEXT NOT NULL,
-                    "RawNote" TEXT NULL,
-                    "SuggestedSummary" TEXT NULL,
-                    "SuggestedModels" TEXT NULL,
-                    "DiscoveredAt" TEXT NOT NULL,
-                    "Status" TEXT NOT NULL DEFAULT 'Pending',
-                    "ReviewedAt" TEXT NULL
-                )
-                """;
-            await create.ExecuteNonQueryAsync();
-        }
-        else
-        {
-            // Installs that already had FreeApiCandidates before SuggestedSummary/SuggestedModels existed
-            // won't gain the new columns just because the model class did - add them directly if missing.
-            await using var pragma = conn.CreateCommand();
-            pragma.CommandText = "PRAGMA table_info(FreeApiCandidates)";
-            var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            await using (var reader = await pragma.ExecuteReaderAsync())
-            {
-                while (await reader.ReadAsync())
-                    existingCols.Add(reader.GetString(reader.GetOrdinal("name")));
-            }
-            foreach (var col in new[] { "SuggestedSummary", "SuggestedModels" })
-            {
-                if (existingCols.Contains(col)) continue;
-                await using var alter = conn.CreateCommand();
-                alter.CommandText = $"""ALTER TABLE "FreeApiCandidates" ADD COLUMN "{col}" TEXT NULL""";
-                await alter.ExecuteNonQueryAsync();
-            }
-        }
-
-        if (!existing.Contains("DiscoveryRunLog"))
-        {
-            await using var create = conn.CreateCommand();
-            create.CommandText = """
-                CREATE TABLE "DiscoveryRunLog" (
-                    "Id" INTEGER NOT NULL CONSTRAINT "PK_DiscoveryRunLog" PRIMARY KEY AUTOINCREMENT,
-                    "RanAt" TEXT NOT NULL,
-                    "CandidatesFound" INTEGER NOT NULL DEFAULT 0,
-                    "EntriesFlagged" INTEGER NOT NULL DEFAULT 0,
-                    "Summary" TEXT NOT NULL
-                )
-                """;
-            await create.ExecuteNonQueryAsync();
-        }
-
-        if (!existing.Contains("ContentCandidates"))
-        {
-            await using var create = conn.CreateCommand();
-            create.CommandText = """
-                CREATE TABLE "ContentCandidates" (
-                    "Id" INTEGER NOT NULL CONSTRAINT "PK_ContentCandidates" PRIMARY KEY AUTOINCREMENT,
-                    "Kind" TEXT NOT NULL,
-                    "Name" TEXT NOT NULL,
-                    "Category" TEXT NULL,
-                    "RawNote" TEXT NULL,
-                    "DiscoveredAt" TEXT NOT NULL,
-                    "Status" TEXT NOT NULL DEFAULT 'Pending',
-                    "ReviewedAt" TEXT NULL
-                )
-                """;
-            await create.ExecuteNonQueryAsync();
-        }
-    }
 
     /// <summary>
     /// One-off fixups for installs that already seeded their DB before a source was added/corrected in
@@ -478,12 +322,11 @@ public sealed class KnowledgeBaseService
         }
     }
 
-    /// <summary>Call once at startup: ensures the FreeApis/FreeApiCandidates tables exist and seeds FreeApis from Data/free-apis.json if empty.</summary>
+    /// <summary>Call once at startup: ensures the schema is migrated and seeds FreeApis from Data/free-apis.json if empty.</summary>
     public async Task InitializeFreeApisAsync()
     {
         await using var db = await _dbFactory.CreateDbContextAsync();
-        await db.Database.EnsureCreatedAsync();
-        await EnsureFreeApiTablesAsync(db);
+        await Data.SchemaMigrator.EnsureAsync(db);
 
         if (!await db.FreeApis.AnyAsync())
         {

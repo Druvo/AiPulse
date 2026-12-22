@@ -18,8 +18,6 @@ namespace AiPulse.Services;
 public sealed class CommentService
 {
     private readonly IDbContextFactory<AiPulseDbContext> _dbFactory;
-    private bool _schemaEnsured;
-    private readonly SemaphoreSlim _schemaLock = new(1, 1);
 
     public CommentService(IDbContextFactory<AiPulseDbContext> dbFactory)
     {
@@ -153,52 +151,7 @@ public sealed class CommentService
         user?.Username,
         user?.Role);
 
-    private async Task EnsureSchemaAsync(AiPulseDbContext db)
-    {
-        if (_schemaEnsured) return;
-        await _schemaLock.WaitAsync();
-        try
-        {
-            if (_schemaEnsured) return;
 
-            var conn = db.Database.GetDbConnection();
-            await conn.OpenAsync();
-
-            await using var check = conn.CreateCommand();
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='Comments'";
-            var exists = await check.ExecuteScalarAsync() is not null;
-
-            if (!exists)
-            {
-                await using var create = conn.CreateCommand();
-                create.CommandText = """
-                    CREATE TABLE "Comments" (
-                        "Id" INTEGER NOT NULL CONSTRAINT "PK_Comments" PRIMARY KEY AUTOINCREMENT,
-                        "ArticleLink" TEXT NOT NULL,
-                        "UserId" INTEGER NOT NULL,
-                        "ParentCommentId" INTEGER NULL,
-                        "Body" TEXT NOT NULL,
-                        "CreatedAt" TEXT NOT NULL,
-                        "EditedAt" TEXT NULL,
-                        "DeletedAt" TEXT NULL
-                    )
-                    """;
-                await create.ExecuteNonQueryAsync();
-
-                await using var articleIndex = conn.CreateCommand();
-                articleIndex.CommandText = """CREATE INDEX "IX_Comments_ArticleLink" ON "Comments" ("ArticleLink")""";
-                await articleIndex.ExecuteNonQueryAsync();
-
-                await using var userIndex = conn.CreateCommand();
-                userIndex.CommandText = """CREATE INDEX "IX_Comments_UserId" ON "Comments" ("UserId")""";
-                await userIndex.ExecuteNonQueryAsync();
-            }
-
-            _schemaEnsured = true;
-        }
-        finally
-        {
-            _schemaLock.Release();
-        }
-    }
+    /// <summary>The schema is owned by EF Core migrations; this applies them once per database (see <see cref="Data.SchemaMigrator"/>).</summary>
+    private static Task EnsureSchemaAsync(AiPulseDbContext db) => Data.SchemaMigrator.EnsureAsync(db);
 }
