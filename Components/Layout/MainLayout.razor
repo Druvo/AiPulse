@@ -49,6 +49,7 @@
    "public site". Signed-in visitors still get the full dashboard shell. *@
 <AuthorizeView>
     <Authorized>
+        <MustChangePasswordGuard />
         <div class="app-shell page">
             <aside class="app-sidebar sidebar" id="app-sidebar" aria-label="Sidebar">
                 <NavMenu />

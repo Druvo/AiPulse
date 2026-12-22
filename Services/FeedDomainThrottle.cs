@@ -13,9 +13,13 @@ internal static class FeedDomainThrottle
     /// <summary>Gates the read-wait-write around <see cref="_lastDomainFetch"/> per host, so concurrent
     /// requests to the same host can't all read the same stale timestamp and fire together (a bare
     /// check-then-set is not atomic under concurrency, which is what actually let bursts of simultaneous
-    /// Reddit requests through despite the "cooldown"). Capacity 1 for every host except reddit.com (see
-    /// <see cref="RedditMaxConcurrency"/>) - reddit's 100+ sources sharing one host meant full
-    /// serialization made it the poll's long pole, so it gets a couple of concurrent slots instead of one.</summary>
+    /// Reddit requests through despite the "cooldown"). Always capacity 1, for every host including
+    /// reddit.com: this lock only guards the cheap timestamp check-and-set below, not the HTTP call itself
+    /// (the caller acquires it, reserves its slot, and releases it before doing the slow network fetch under
+    /// its own separate concurrency gate) - so multiple Reddit fetches can still be in flight at once even
+    /// though reserving their start times is fully serialized. Raising this to >1 previously let two callers
+    /// both read the same stale "last fetch" timestamp and fire together, reopening the exact burst this
+    /// lock exists to prevent, for no real throughput gain (the slow part was never inside the lock).</summary>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _domainLocks = new();
 
     private static readonly TimeSpan DomainCooldown = TimeSpan.FromSeconds(3);
@@ -23,11 +27,6 @@ internal static class FeedDomainThrottle
     /// <summary>Reddit's anonymous/unauthenticated RSS rate limit is tighter than most other hosts, and this
     /// app can have 100+ subreddit sources sharing the one host - give it a longer, dedicated cooldown.</summary>
     private static readonly TimeSpan RedditCooldown = TimeSpan.FromSeconds(6);
-
-    /// <summary>Reddit sources (100+ of them, one host) used to fully serialize behind a 1-at-a-time host
-    /// lock, which meant they alone could dominate the poll's wall-clock time. Letting a couple through
-    /// concurrently cuts that down while still keeping real spacing between requests via <see cref="RedditCooldown"/>.</summary>
-    private const int RedditMaxConcurrency = 2;
 
     /// <summary>
     /// Reddit's responses (429 or not) carry real "x-ratelimit-remaining"/"x-ratelimit-reset" headers -
@@ -54,8 +53,7 @@ internal static class FeedDomainThrottle
             : host.EndsWith("reddit.com", StringComparison.OrdinalIgnoreCase) ? RedditCooldown
             : DomainCooldown;
 
-        var hostLock = _domainLocks.GetOrAdd(host, h =>
-            new SemaphoreSlim(h.EndsWith("reddit.com", StringComparison.OrdinalIgnoreCase) ? RedditMaxConcurrency : 1));
+        var hostLock = _domainLocks.GetOrAdd(host, _ => new SemaphoreSlim(1));
         await hostLock.WaitAsync(ct);
         try
         {

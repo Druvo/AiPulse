@@ -145,10 +145,12 @@ internal static class FeedDeduplicator
         return clusters;
     }
 
-    /// <summary>Lowercase, strip punctuation, drop stopwords/short words, sort what's left. Null if too little signal.</summary>
+    /// <summary>Lowercase, strip punctuation, drop stopwords/short words, sort what's left. Null if too little signal.
+    /// Keeps any Unicode letter/digit (\p{L}/\p{Nd}), not just a-z0-9, so non-Latin-script titles (e.g. Bangla) still
+    /// normalize to real words instead of stripping to nothing and silently skipping dedup entirely.</summary>
     private static string? NormalizedTitleKey(string title)
     {
-        var words = Regex.Replace(title.ToLowerInvariant(), @"[^a-z0-9\s]", " ")
+        var words = Regex.Replace(title.ToLowerInvariant(), @"[^\p{L}\p{Nd}\s]", " ")
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(w => w.Length > 3 && !Stopwords.Contains(w))
             .Distinct()
