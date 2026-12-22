@@ -33,7 +33,7 @@ internal static class FeedLanguage
         // Spanish
         "los", "las", "una", "por", "con", "para", "más", "del", "pero", "sobre", "está", "cómo", "también", "esta", "este",
         // Portuguese
-        "não", "uma", "você", "são", "dos", "pelo", "pela", "também", "está", "isso", "como",
+        "não", "uma", "você", "são", "dos", "das", "pelo", "pela", "também", "está", "isso", "como", "em", "mas", "podem", "para", "nos", "nas", "aos", "foi", "têm", "mais", "ser", "seus", "suas", "ainda", "entre",
         // Italian
         "il", "che", "sono", "più", "della", "degli", "delle", "nel", "nella", "anche", "questo", "questa",
         // Indonesian / Malay
@@ -47,6 +47,7 @@ internal static class FeedLanguage
     };
 
     private const double MaxOtherScriptShare = 0.15;   // CJK, Cyrillic, Arabic, Devanagari ... letters tolerated in an otherwise fine item
+    private const int MaxOtherScriptLetters = 7;       // ...and a sentence in another script is more than a quoted name, however much English surrounds it
     private const double BanglaShareToAccept = 0.2;    // an item with this much Bengali script is a Bangla (or Bangla/English) item
     private const double DiacriticShare = 0.04;        // é ü ñ ç ã ö ... are rare in English prose
     private const int MinLettersToJudge = 8;
@@ -72,6 +73,7 @@ internal static class FeedLanguage
 
         var other = letters - bengali - latin;
         if ((double)other / letters > MaxOtherScriptShare) return false;     // some other writing system
+        if (other > MaxOtherScriptLetters && (double)bengali / letters < BanglaShareToAccept) return false; // a foreign sentence inside English text
         if ((double)bengali / letters >= BanglaShareToAccept) return true;   // Bangla, or Bangla mixed with English
 
         // Latin script: English, or one of many other languages that share it.
