@@ -132,15 +132,16 @@ public sealed class WebSubService
         if (sub is null || !string.Equals(sub.Topic, topic, StringComparison.OrdinalIgnoreCase))
             return null; // don't confirm a subscription/topic we didn't ask for
 
-        if (mode == "unsubscribe")
-        {
-            sub.Status = WebSubStatuses.Failed;
-            await db.SaveChangesAsync();
-            return challenge;
-        }
+        // This endpoint is anonymous, so a verification is only honoured for a handshake WE started: we never send
+        // hub.mode=unsubscribe, and SubscribeAsync always moves the row to Pending first. Anything else (an unsubscribe,
+        // or a "subscribe" for a row that is already Verified/Failed) is someone poking the URL and must not change state.
+        if (mode != "subscribe" || sub.Status != WebSubStatuses.Pending)
+            return null;
 
+        // The hub proposes the lease; never accept more than we asked for, or a non-positive value.
+        var lease = leaseSeconds is > 0 ? Math.Min(leaseSeconds.Value, _opt.RequestedLeaseSeconds) : _opt.RequestedLeaseSeconds;
         sub.Status = WebSubStatuses.Verified;
-        sub.LeaseExpiresAt = DateTimeOffset.Now.AddSeconds(leaseSeconds ?? _opt.RequestedLeaseSeconds);
+        sub.LeaseExpiresAt = DateTimeOffset.Now.AddSeconds(lease);
         await db.SaveChangesAsync();
         _log.LogInformation("WebSub subscription verified for source {SourceId}, lease until {Expiry}", sourceId, sub.LeaseExpiresAt);
         return challenge;
