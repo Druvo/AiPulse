@@ -184,3 +184,70 @@ public class SecurityGapsTests : IDisposable
         Assert.True(mine.WelcomeDismissed);
     }
 }
+
+public class ReadingStateMergeEditsAndDeletesTests
+{
+    private static BookmarkItem Bm(string link, string title = "t") => new() { Title = title, Link = link };
+
+    [Fact]
+    public void A_bookmark_deleted_elsewhere_is_removed_here_unless_this_tab_changed_it()
+    {
+        var baseline = new ReadingState { Bookmarks = { Bm("gone"), Bm("kept"), Bm("both-touched", "orig") } };
+        var mine = ReadingStateMerge.Clone(baseline);
+        mine.Bookmarks[2] = Bm("both-touched", "edited here");
+
+        var disk = ReadingStateMerge.Clone(baseline);
+        disk.Bookmarks.RemoveAll(b => b.Link is "gone" or "both-touched");   // the mobile app removed two
+
+        ReadingStateMerge.MergeExternal(baseline, disk, mine);
+
+        Assert.Equal(new[] { "kept", "both-touched" }, mine.Bookmarks.Select(b => b.Link).ToArray());
+        Assert.Equal("edited here", mine.Bookmarks.Single(b => b.Link == "both-touched").Title); // our edit wins over their delete
+    }
+
+    [Fact]
+    public void A_bookmark_edited_elsewhere_is_updated_in_place_not_duplicated()
+    {
+        var baseline = new ReadingState { Bookmarks = { Bm("a", "old title"), Bm("b") } };
+        var mine = ReadingStateMerge.Clone(baseline);
+
+        var disk = ReadingStateMerge.Clone(baseline);
+        disk.Bookmarks[0] = Bm("a", "renamed elsewhere");
+
+        ReadingStateMerge.MergeExternal(baseline, disk, mine);
+
+        Assert.Equal(2, mine.Bookmarks.Count);
+        Assert.Equal("renamed elsewhere", mine.Bookmarks[0].Title);
+    }
+
+    [Fact]
+    public void An_edit_made_in_both_places_keeps_this_tabs_version()
+    {
+        var baseline = new ReadingState { Bookmarks = { Bm("a", "old") } };
+        var mine = ReadingStateMerge.Clone(baseline);
+        mine.Bookmarks[0] = Bm("a", "mine");
+        var disk = ReadingStateMerge.Clone(baseline);
+        disk.Bookmarks[0] = Bm("a", "theirs");
+
+        ReadingStateMerge.MergeExternal(baseline, disk, mine);
+
+        Assert.Equal("mine", mine.Bookmarks.Single().Title);
+    }
+
+    [Fact]
+    public void A_read_mark_removed_elsewhere_disappears_here_and_a_dictionary_key_removed_elsewhere_too()
+    {
+        var baseline = new ReadingState { ReadLinks = { "x", "y" } };
+        baseline.ModuleNotes["m1"] = "note";
+        var mine = ReadingStateMerge.Clone(baseline);
+
+        var disk = ReadingStateMerge.Clone(baseline);
+        disk.ReadLinks.Remove("x");
+        disk.ModuleNotes.Remove("m1");
+
+        ReadingStateMerge.MergeExternal(baseline, disk, mine);
+
+        Assert.Equal(new[] { "y" }, mine.ReadLinks.ToArray());
+        Assert.False(mine.ModuleNotes.ContainsKey("m1"));
+    }
+}

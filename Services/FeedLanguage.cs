@@ -43,7 +43,22 @@ internal static class FeedLanguage
         // Polish
         "nie", "się", "jest", "że", "dla", "oraz", "tego",
         // Swedish / Danish / Norwegian
-        "och", "att", "det", "för", "är", "inte", "som", "og", "ikke", "på"
+        "och", "att", "det", "för", "är", "inte", "som", "og", "ikke", "på", "med", "till", "kan", "ett", "har", "skal", "være", "fra", "eller", "dette",
+        // Finnish
+        "ja", "ei", "että", "kuin", "mutta", "tämä", "myös", "oli", "ovat", "jos", "sekä", "nyt", "uusi",
+        // Czech / Slovak
+        "jsou", "jako", "ale", "nebo", "také", "jak", "který", "která", "není", "byl", "budou",
+        // Romanian
+        "este", "pentru", "care", "sunt", "din", "mai", "dar", "sau", "acest", "această", "și", "într",
+        // Hungarian
+        "és", "hogy", "nem", "egy", "vagy", "mint", "csak", "már",
+        // Vietnamese
+        "và", "của", "là", "một", "những", "được", "cho", "trong", "không", "các",
+        // more German / Dutch / French / Spanish
+        "wie", "aber", "wenn", "nach", "dass", "kann", "noch", "nur", "wir", "diese", "haben", "mehr", "jetzt",
+        "geen", "zich", "kunnen", "heeft", "hebben", "moet", "nog", "wel",
+        "aussi", "tout", "très", "leur", "ont", "ses", "comme",
+        "pero", "esto", "muy", "todo", "desde", "hasta", "cuando", "puede"
     };
 
     private const double MaxOtherScriptShare = 0.15;   // CJK, Cyrillic, Arabic, Devanagari ... letters tolerated in an otherwise fine item
@@ -86,6 +101,10 @@ internal static class FeedLanguage
         }
 
         if (foreign >= 2 && foreign > en) return false;
+        // A short headline has few words to go on, so one distinctive foreign word and not a single English one is enough
+        // when an accented letter backs it up (the same combination that gives "Cyberangriff auf Bedag" away).
+        var wordCount = Words.Matches(text).Count;
+        if (wordCount <= 7 && foreign >= 1 && en == 0 && diacritics >= 1) return false;
         if (latin > 0 && (double)diacritics / latin >= DiacriticShare && en < 2 && foreign >= 1) return false;
         if (latin > 0 && (double)diacritics / latin >= 0.08 && en < 2) return false;
         return true;
