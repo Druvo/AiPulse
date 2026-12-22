@@ -71,7 +71,13 @@ public sealed class AiPulseAppFactory : WebApplicationFactory<Program>, IAsyncLi
             var background = services.Where(d => d.ServiceType == typeof(IHostedService) && IsAppJob(d, appAssembly)).ToList();
             foreach (var d in background) services.Remove(d);
 
+            // TestServer has no socket peer; present loopback (a local reverse proxy) so X-Forwarded-For is honoured by the rate limiter.
+            // Inserted first so it is the outermost startup filter and runs before the limiter.
+            services.Insert(0, Microsoft.Extensions.DependencyInjection.ServiceDescriptor.Transient<Microsoft.AspNetCore.Hosting.IStartupFilter, LoopbackPeerFilter>());
             services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => new FakeOutboundHandler(Outbound)));
+            // Program.cs gives the "feeds" client its own SSRF-guarded handler, and a named client's handler beats the defaults above,
+            // so the fake has to be set on that name too (registered later, so it wins).
+            services.AddHttpClient("feeds").ConfigurePrimaryHttpMessageHandler(() => new FakeOutboundHandler(Outbound));
         });
     }
 

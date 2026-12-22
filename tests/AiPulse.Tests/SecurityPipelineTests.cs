@@ -34,6 +34,10 @@ internal sealed class SecurityHost : IDisposable
             {
                 s.AddLogging();
                 s.AddRouting();
+                // TestServer has no socket peer. Present one on loopback, as a reverse proxy on the same host would be, so the
+                // rate limiter trusts X-Forwarded-For as in a real deployment. Registered before AddSecurityHardening so it
+                // wraps the limiter's own startup filter.
+                s.AddTransient<IStartupFilter, LoopbackPeerFilter>();
                 s.AddSingleton(Rig.Db);
                 s.AddSingleton(Rig.Protection);
                 s.AddSingleton(Rig.Users);
@@ -600,4 +604,13 @@ public class LoginHardeningTests
         Assert.Contains("User.PasswordChangeFailed", audit);
         Assert.Contains("User.PasswordChanged", audit);
     }
+}
+
+internal sealed class LoopbackPeerFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        app.Use((ctx, n) => { ctx.Connection.RemoteIpAddress ??= System.Net.IPAddress.Loopback; return n(); });
+        next(app);
+    };
 }

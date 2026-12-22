@@ -37,6 +37,11 @@ public sealed class WebhookService
         if (string.IsNullOrWhiteSpace(webhookUrl))
             return (false, "No webhook URL configured.");
 
+        // Only plain web URLs; the connection-level guard on the "feeds" client then blocks private/loopback/metadata targets.
+        if (!Uri.TryCreate(webhookUrl.Trim(), UriKind.Absolute, out var hookUri) || hookUri.Scheme is not ("http" or "https"))
+            return (false, "Webhook URL must start with http:// or https://.");
+        webhookUrl = hookUri.AbsoluteUri;
+
         object payload;
         if (webhookUrl.Contains("discord.com/api/webhooks") || webhookUrl.Contains("discordapp.com/api/webhooks"))
             payload = new { content = text };

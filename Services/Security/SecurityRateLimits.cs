@@ -22,6 +22,10 @@ public static class SecurityRateLimits
     public static readonly RateLimitRule SignOutEverywhere = new("sign-out-everywhere", 10, Minute);
     public static readonly RateLimitRule CspReport = new("csp-report", 60, Minute);
     public static readonly RateLimitRule AppDownload = new("app-download", 20, Minute);
+    // Both are anonymous (the key in the URL is the credential) and each lookup reads every user's state file, so an
+    // unthrottled loop is a cheap CPU/disk DoS. Fever clients legitimately make several calls per sync, hence the higher cap.
+    public static readonly RateLimitRule Capture = new("capture", 30, Minute);
+    public static readonly RateLimitRule Fever = new("fever", 120, Minute);
 
     public static RateLimitRule? Match(string method, PathString path)
     {
@@ -32,6 +36,8 @@ public static class SecurityRateLimits
         if (post && path.Equals("/account/sign-out-everywhere", StringComparison.OrdinalIgnoreCase)) return SignOutEverywhere;
         if (post && path.Equals(SecurityHeaderPolicy.CspReportPath, StringComparison.OrdinalIgnoreCase)) return CspReport;
         if (path.Equals("/download/android", StringComparison.OrdinalIgnoreCase)) return AppDownload;
+        if (path.Equals("/capture", StringComparison.OrdinalIgnoreCase)) return Capture;
+        if (path.StartsWithSegments("/fever", StringComparison.OrdinalIgnoreCase)) return Fever;
         if (path.StartsWithSegments("/auth/external", StringComparison.OrdinalIgnoreCase)) return ExternalSignIn;
         if (path.Equals("/register", StringComparison.OrdinalIgnoreCase) || path.Equals("/forgot-password", StringComparison.OrdinalIgnoreCase)
             || path.Equals("/reset-password", StringComparison.OrdinalIgnoreCase)) return AccountPages;
@@ -43,10 +49,24 @@ public static class SecurityRateLimits
     /// socket address). This runs before that middleware, so it repeats the logic rather than relying on it. As Program.cs notes,
     /// the app port must only be reachable through the proxy - otherwise a client could vary X-Forwarded-For.
     /// </summary>
+    /// <summary>Loopback, RFC1918, link-local and IPv6 unique-local peers: a reverse proxy on the same host or Docker network.</summary>
+    internal static bool IsTrustedProxyPeer(System.Net.IPAddress? peer)
+    {
+        if (peer is null) return false;
+        if (peer.IsIPv4MappedToIPv6) peer = peer.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(peer)) return true;
+        if (peer.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+            return peer.IsIPv6LinkLocal || peer.IsIPv6UniqueLocal;
+        var b = peer.GetAddressBytes();
+        return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
+    }
+
     public static string ClientKey(HttpContext context)
     {
         var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(forwarded))
+        // Only believe X-Forwarded-For when the direct peer is a local/private proxy hop. A client that reaches the app
+        // directly from the internet could otherwise rotate the header to get a fresh rate-limit bucket on every request.
+        if (!string.IsNullOrWhiteSpace(forwarded) && IsTrustedProxyPeer(context.Connection.RemoteIpAddress))
         {
             var last = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
             if (!string.IsNullOrEmpty(last)) return last;
