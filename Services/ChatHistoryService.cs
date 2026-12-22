@@ -15,8 +15,6 @@ public sealed class ChatHistoryService
 {
     private readonly IDbContextFactory<AiPulseDbContext> _dbFactory;
     private readonly AuthenticationStateProvider _authProvider;
-    private bool _schemaEnsured;
-    private readonly SemaphoreSlim _schemaLock = new(1, 1);
     private string? _username;
 
     public ChatHistoryService(IDbContextFactory<AiPulseDbContext> dbFactory, AuthenticationStateProvider authProvider)
@@ -131,93 +129,8 @@ public sealed class ChatHistoryService
         await db.SaveChangesAsync();
     }
 
-    private async Task EnsureSchemaAsync(AiPulseDbContext db)
-    {
-        if (_schemaEnsured) return;
-        await _schemaLock.WaitAsync();
-        try
-        {
-            if (_schemaEnsured) return;
 
-            var conn = db.Database.GetDbConnection();
-            await conn.OpenAsync();
+    /// <summary>The schema is owned by EF Core migrations; this applies them once per database (see <see cref="Data.SchemaMigrator"/>).</summary>
+    private static Task EnsureSchemaAsync(AiPulseDbContext db) => Data.SchemaMigrator.EnsureAsync(db);
 
-            await using (var check = conn.CreateCommand())
-            {
-                check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='ChatSessions'";
-                var exists = await check.ExecuteScalarAsync() is not null;
-                if (!exists)
-                {
-                    await using var create = conn.CreateCommand();
-                    create.CommandText = """
-                        CREATE TABLE "ChatSessions" (
-                            "Id" INTEGER NOT NULL CONSTRAINT "PK_ChatSessions" PRIMARY KEY AUTOINCREMENT,
-                            "ModelName" TEXT NOT NULL,
-                            "Title" TEXT NOT NULL,
-                            "SystemPrompt" TEXT NULL,
-                            "Username" TEXT NULL,
-                            "CreatedAt" TEXT NOT NULL,
-                            "UpdatedAt" TEXT NOT NULL
-                        )
-                        """;
-                    await create.ExecuteNonQueryAsync();
-                }
-                else
-                {
-                    await EnsureColumnAsync(conn, "ChatSessions", "SystemPrompt", "TEXT NULL");
-                    await EnsureColumnAsync(conn, "ChatSessions", "Username", "TEXT NULL");
-                }
-            }
-
-            await using (var check = conn.CreateCommand())
-            {
-                check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='ChatMessages'";
-                var exists = await check.ExecuteScalarAsync() is not null;
-                if (!exists)
-                {
-                    await using var create = conn.CreateCommand();
-                    create.CommandText = """
-                        CREATE TABLE "ChatMessages" (
-                            "Id" INTEGER NOT NULL CONSTRAINT "PK_ChatMessages" PRIMARY KEY AUTOINCREMENT,
-                            "SessionId" INTEGER NOT NULL,
-                            "Role" TEXT NOT NULL,
-                            "Content" TEXT NOT NULL,
-                            "CreatedAt" TEXT NOT NULL
-                        )
-                        """;
-                    await create.ExecuteNonQueryAsync();
-                }
-            }
-
-            _schemaEnsured = true;
-        }
-        finally
-        {
-            _schemaLock.Release();
-        }
-    }
-
-    private static async Task EnsureColumnAsync(System.Data.Common.DbConnection conn, string table, string column, string columnDef)
-    {
-        await using var pragma = conn.CreateCommand();
-        pragma.CommandText = $"PRAGMA table_info({table})";
-        await using var reader = await pragma.ExecuteReaderAsync();
-        var hasColumn = false;
-        while (await reader.ReadAsync())
-        {
-            if (string.Equals(reader.GetString(reader.GetOrdinal("name")), column, StringComparison.OrdinalIgnoreCase))
-            {
-                hasColumn = true;
-                break;
-            }
-        }
-        await reader.DisposeAsync();
-
-        if (!hasColumn)
-        {
-            await using var alter = conn.CreateCommand();
-            alter.CommandText = $"""ALTER TABLE "{table}" ADD COLUMN "{column}" {columnDef}""";
-            await alter.ExecuteNonQueryAsync();
-        }
-    }
 }

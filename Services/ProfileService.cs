@@ -16,8 +16,6 @@ namespace AiPulse.Services;
 public sealed class ProfileService
 {
     private readonly IDbContextFactory<AiPulseDbContext> _dbFactory;
-    private bool _schemaEnsured;
-    private readonly SemaphoreSlim _schemaLock = new(1, 1);
 
     public ProfileService(IDbContextFactory<AiPulseDbContext> dbFactory)
     {
@@ -53,42 +51,7 @@ public sealed class ProfileService
         await db.SaveChangesAsync();
     }
 
-    private async Task EnsureSchemaAsync(AiPulseDbContext db)
-    {
-        if (_schemaEnsured) return;
-        await _schemaLock.WaitAsync();
-        try
-        {
-            if (_schemaEnsured) return;
 
-            var conn = db.Database.GetDbConnection();
-            await conn.OpenAsync();
-
-            await using var check = conn.CreateCommand();
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='UserProfiles'";
-            var exists = await check.ExecuteScalarAsync() is not null;
-
-            if (!exists)
-            {
-                await using var create = conn.CreateCommand();
-                create.CommandText = """
-                    CREATE TABLE "UserProfiles" (
-                        "UserId" INTEGER NOT NULL CONSTRAINT "PK_UserProfiles" PRIMARY KEY,
-                        "Bio" TEXT NULL,
-                        "AvatarUrl" TEXT NULL,
-                        "WebsiteUrl" TEXT NULL,
-                        "DisplayName" TEXT NULL,
-                        "UpdatedAt" TEXT NOT NULL
-                    )
-                    """;
-                await create.ExecuteNonQueryAsync();
-            }
-
-            _schemaEnsured = true;
-        }
-        finally
-        {
-            _schemaLock.Release();
-        }
-    }
+    /// <summary>The schema is owned by EF Core migrations; this applies them once per database (see <see cref="Data.SchemaMigrator"/>).</summary>
+    private static Task EnsureSchemaAsync(AiPulseDbContext db) => Data.SchemaMigrator.EnsureAsync(db);
 }

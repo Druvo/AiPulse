@@ -334,8 +334,11 @@ Environment variables for the service (systemd `Environment=` lines) are the rig
 - Page-specific styles go in a scoped `Component.razor.css` (needs a rebuild); global look is the `--ap-*` tokens in `wwwroot/app.css`
   (light in `:root`, dark in `[data-theme="dark"]`). Keep WCAG AA contrast in both.
 - Adding a public page: register it in `PublicSite` (menu, entry or unlisted). A test enforces it.
-- New table or column: this project uses hand-written schema bootstrap (see `UserService.EnsureSchemaAsync`, `KnowledgeBaseService`),
-  not EF migrations. Add a guarded `CREATE TABLE`/`ALTER TABLE` so existing databases upgrade in place.
+- New table or column: change the entity and its configuration in `AiPulseDbContext.OnModelCreating` (or `ProductivityDbContext` for the
+  productivity tables), then add a migration: `dotnet ef migrations add <Name> -c AiPulseDbContext -o Migrations/Main` (use
+  `-c ProductivityDbContext -o Migrations/Productivity` for the other context). `SchemaMigrator` applies pending migrations at startup. Give a new
+  NOT NULL column a default so it can be added to tables that already have rows. Do not edit `InitialCreate`: it is the baseline
+  that databases built before migrations existed are adopted against (see `Services/Data/SchemaMigrator.cs`).
 - `Data/` is shipped content and is replaced by every deploy; never write runtime data there. Entries admins approve are written to
   `App_Data/content/<pack>/` and merged on read (see `PackService.ContentDirectory`).
 - The mobile and public APIs share the prefix family `/api` but must not share routes: public is `/api/v1`, mobile `/api/mobile/v1`.

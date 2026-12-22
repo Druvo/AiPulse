@@ -6,12 +6,18 @@ namespace AiPulse.Services.Productivity;
 /// <summary>
 /// The productivity features' own tables (saved searches + alert dedupe, bookmark collections/notes, digest and onboarding settings),
 /// in the same App_Data/aipulse.db as everything else. A separate DbContext (rather than more DbSets on AiPulseDbContext) keeps these
-/// features self-contained; the schema is bootstrapped by hand with CREATE TABLE IF NOT EXISTS, the same "EnsureCreated does not add
-/// tables to an existing database" reasoning as UserService/FollowService, so an existing install simply gains the tables on first use.
+/// features self-contained; the schema is owned by EF Core migrations (Migrations/Productivity), applied by <see cref="Data.SchemaMigrator"/>, which also
+/// baselines databases whose tables were made by the old hand-written CREATE TABLE IF NOT EXISTS code.
 /// </summary>
 public sealed class ProductivityDbContext : DbContext
 {
+    /// <summary>Own history table: this context shares aipulse.db with <see cref="AiPulseDbContext"/>, and each tracks its own migrations.</summary>
+    public const string MigrationsHistoryTable = "__EFMigrationsHistory_Productivity";
+
     public ProductivityDbContext(DbContextOptions<ProductivityDbContext> options) : base(options) { }
+
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        => optionsBuilder.UseSqlite(o => o.MigrationsHistoryTable(MigrationsHistoryTable));
 
     public DbSet<SavedSearchRule> SavedSearchRules => Set<SavedSearchRule>();
     public DbSet<SavedSearchHit> SavedSearchHits => Set<SavedSearchHit>();
@@ -22,11 +28,15 @@ public sealed class ProductivityDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder b)
     {
-        b.Entity<SavedSearchRule>().ToTable("SavedSearchRules");
+        b.Entity<SavedSearchRule>().ToTable("SavedSearchRules").HasIndex(x => x.UserId).HasDatabaseName("IX_SavedSearchRules_UserId");
         b.Entity<SavedSearchHit>().ToTable("SavedSearchHits");
-        b.Entity<BookmarkCollection>().ToTable("BookmarkCollections");
+        b.Entity<SavedSearchHit>().HasIndex(x => new { x.RuleId, x.LinkHash }).IsUnique().HasDatabaseName("IX_SavedSearchHits_Rule_Link");
+        b.Entity<SavedSearchHit>().HasIndex(x => new { x.UserId, x.CreatedUtc }).HasDatabaseName("IX_SavedSearchHits_User_Created");
+        b.Entity<BookmarkCollection>().ToTable("BookmarkCollections").HasIndex(x => x.UserId).HasDatabaseName("IX_BookmarkCollections_UserId");
         b.Entity<BookmarkCollectionEntry>().ToTable("BookmarkCollectionEntries");
-        b.Entity<BookmarkAnnotation>().ToTable("BookmarkAnnotations");
+        b.Entity<BookmarkCollectionEntry>().HasIndex(x => new { x.CollectionId, x.Link }).IsUnique().HasDatabaseName("IX_BookmarkCollectionEntries_Collection_Link");
+        b.Entity<BookmarkCollectionEntry>().HasIndex(x => x.UserId).HasDatabaseName("IX_BookmarkCollectionEntries_UserId");
+        b.Entity<BookmarkAnnotation>().ToTable("BookmarkAnnotations").HasIndex(x => new { x.UserId, x.Link }).IsUnique().HasDatabaseName("IX_BookmarkAnnotations_User_Link");
         b.Entity<UserProductivitySettings>().ToTable("UserProductivitySettings").HasKey(s => s.UserId);
         b.Entity<UserProductivitySettings>().Property(s => s.UserId).ValueGeneratedNever();
 
@@ -43,89 +53,8 @@ public sealed class ProductivityDbContext : DbContext
         }
     }
 
-    private static readonly string[] Schema =
-    {
-        """
-        CREATE TABLE IF NOT EXISTS "SavedSearchRules" (
-            "Id" INTEGER NOT NULL CONSTRAINT "PK_SavedSearchRules" PRIMARY KEY AUTOINCREMENT,
-            "UserId" INTEGER NOT NULL,
-            "Name" TEXT NOT NULL,
-            "Keywords" TEXT NOT NULL,
-            "Tags" TEXT NOT NULL,
-            "Sources" TEXT NOT NULL,
-            "AlertEnabled" INTEGER NOT NULL,
-            "WebhookEnabled" INTEGER NOT NULL,
-            "CreatedUtc" TEXT NOT NULL,
-            "UpdatedUtc" TEXT NOT NULL,
-            "AlertsSinceUtc" TEXT NULL,
-            "LastAlertUtc" TEXT NULL
-        )
-        """,
-        """CREATE INDEX IF NOT EXISTS "IX_SavedSearchRules_UserId" ON "SavedSearchRules" ("UserId")""",
-        """
-        CREATE TABLE IF NOT EXISTS "SavedSearchHits" (
-            "Id" INTEGER NOT NULL CONSTRAINT "PK_SavedSearchHits" PRIMARY KEY AUTOINCREMENT,
-            "RuleId" INTEGER NOT NULL,
-            "UserId" INTEGER NOT NULL,
-            "LinkHash" TEXT NOT NULL,
-            "Link" TEXT NOT NULL,
-            "Title" TEXT NOT NULL,
-            "SourceName" TEXT NOT NULL,
-            "Notified" INTEGER NOT NULL,
-            "CreatedUtc" TEXT NOT NULL
-        )
-        """,
-        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_SavedSearchHits_Rule_Link" ON "SavedSearchHits" ("RuleId", "LinkHash")""",
-        """CREATE INDEX IF NOT EXISTS "IX_SavedSearchHits_User_Created" ON "SavedSearchHits" ("UserId", "CreatedUtc")""",
-        """
-        CREATE TABLE IF NOT EXISTS "BookmarkCollections" (
-            "Id" INTEGER NOT NULL CONSTRAINT "PK_BookmarkCollections" PRIMARY KEY AUTOINCREMENT,
-            "UserId" INTEGER NOT NULL,
-            "Name" TEXT NOT NULL,
-            "CreatedUtc" TEXT NOT NULL
-        )
-        """,
-        """CREATE INDEX IF NOT EXISTS "IX_BookmarkCollections_UserId" ON "BookmarkCollections" ("UserId")""",
-        """
-        CREATE TABLE IF NOT EXISTS "BookmarkCollectionEntries" (
-            "Id" INTEGER NOT NULL CONSTRAINT "PK_BookmarkCollectionEntries" PRIMARY KEY AUTOINCREMENT,
-            "CollectionId" INTEGER NOT NULL,
-            "UserId" INTEGER NOT NULL,
-            "Link" TEXT NOT NULL,
-            "AddedUtc" TEXT NOT NULL
-        )
-        """,
-        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_BookmarkCollectionEntries_Collection_Link" ON "BookmarkCollectionEntries" ("CollectionId", "Link")""",
-        """CREATE INDEX IF NOT EXISTS "IX_BookmarkCollectionEntries_UserId" ON "BookmarkCollectionEntries" ("UserId")""",
-        """
-        CREATE TABLE IF NOT EXISTS "BookmarkAnnotations" (
-            "Id" INTEGER NOT NULL CONSTRAINT "PK_BookmarkAnnotations" PRIMARY KEY AUTOINCREMENT,
-            "UserId" INTEGER NOT NULL,
-            "Link" TEXT NOT NULL,
-            "Tags" TEXT NOT NULL,
-            "Note" TEXT NOT NULL,
-            "UpdatedUtc" TEXT NOT NULL
-        )
-        """,
-        """CREATE UNIQUE INDEX IF NOT EXISTS "IX_BookmarkAnnotations_User_Link" ON "BookmarkAnnotations" ("UserId", "Link")""",
-        """
-        CREATE TABLE IF NOT EXISTS "UserProductivitySettings" (
-            "UserId" INTEGER NOT NULL CONSTRAINT "PK_UserProductivitySettings" PRIMARY KEY,
-            "DigestOptIn" INTEGER NOT NULL,
-            "DigestLastSentUtc" TEXT NULL,
-            "DigestNonce" TEXT NOT NULL,
-            "OnboardingDismissed" INTEGER NOT NULL,
-            "OnboardingManualSteps" TEXT NOT NULL
-        )
-        """,
-    };
-
-    /// <summary>Creates any missing table/index. Idempotent; callers go through <see cref="ProductivityDb"/>, which runs it once per process.</summary>
-    public async Task EnsureSchemaAsync(CancellationToken ct = default)
-    {
-        foreach (var sql in Schema)
-            await Database.ExecuteSqlRawAsync(sql, ct);
-    }
+    /// <summary>Applies this context's migrations (or baselines a database built by the old hand-written DDL). Idempotent.</summary>
+    public Task EnsureSchemaAsync(CancellationToken ct = default) => Data.SchemaMigrator.EnsureAsync(this, ct);
 }
 
 /// <summary>Hands out contexts with the schema guaranteed to exist. Singleton; the bootstrap runs once per process.</summary>

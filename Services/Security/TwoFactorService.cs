@@ -39,8 +39,6 @@ public sealed class TwoFactorService
     private readonly IDataProtector _protector;
     private readonly ILogger<TwoFactorService> _log;
     private readonly TimeProvider _time;
-    private readonly SemaphoreSlim _schemaLock = new(1, 1);
-    private bool _schemaEnsured;
     // One check at a time per account, so two simultaneous requests cannot both spend the same code.
     private readonly ConcurrentDictionary<int, SemaphoreSlim> _userLocks = new();
 
@@ -456,34 +454,7 @@ public sealed class TwoFactorService
         return db;
     }
 
-    /// <summary>Creates the UserTwoFactors table on databases that predate it (EnsureCreated only builds brand-new databases).</summary>
-    private async Task EnsureSchemaAsync(AiPulseDbContext db)
-    {
-        if (_schemaEnsured) return;
-        await _schemaLock.WaitAsync();
-        try
-        {
-            if (_schemaEnsured) return;
-            await db.Database.ExecuteSqlRawAsync("""
-                CREATE TABLE IF NOT EXISTS "UserTwoFactors" (
-                    "UserId" INTEGER NOT NULL CONSTRAINT "PK_UserTwoFactors" PRIMARY KEY,
-                    "Enabled" INTEGER NOT NULL DEFAULT 0,
-                    "SecretProtected" TEXT NOT NULL DEFAULT '',
-                    "PendingSecretProtected" TEXT NULL,
-                    "PendingCreatedAt" TEXT NULL,
-                    "EnabledAt" TEXT NULL,
-                    "LastUsedStep" INTEGER NOT NULL DEFAULT -1,
-                    "FailedAttempts" INTEGER NOT NULL DEFAULT 0,
-                    "LockoutUntil" TEXT NULL,
-                    "RecoveryCodeHashes" TEXT NOT NULL DEFAULT '',
-                    "UpdatedAt" TEXT NOT NULL DEFAULT ''
-                )
-                """);
-            _schemaEnsured = true;
-        }
-        finally
-        {
-            _schemaLock.Release();
-        }
-    }
+
+    /// <summary>The schema is owned by EF Core migrations; this applies them once per database (see <see cref="Data.SchemaMigrator"/>).</summary>
+    private static Task EnsureSchemaAsync(AiPulseDbContext db) => Data.SchemaMigrator.EnsureAsync(db);
 }

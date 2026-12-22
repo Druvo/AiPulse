@@ -30,8 +30,6 @@ public sealed class WebSubService
     private readonly IHttpClientFactory _httpFactory;
     private readonly WebSubOptions _opt;
     private readonly ILogger<WebSubService> _log;
-    private bool _schemaEnsured;
-    private readonly SemaphoreSlim _schemaLock = new(1, 1);
 
     public WebSubService(
         IDbContextFactory<AiPulseDbContext> dbFactory,
@@ -209,45 +207,7 @@ public sealed class WebSubService
         return await db.WebSubSubscriptions.ToDictionaryAsync(s => s.SourceId);
     }
 
-    private async Task EnsureSchemaAsync(AiPulseDbContext db)
-    {
-        if (_schemaEnsured) return;
-        await _schemaLock.WaitAsync();
-        try
-        {
-            if (_schemaEnsured) return;
 
-            var conn = db.Database.GetDbConnection();
-            await conn.OpenAsync();
-
-            await using var check = conn.CreateCommand();
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='WebSubSubscriptions'";
-            var exists = await check.ExecuteScalarAsync() is not null;
-            if (!exists)
-            {
-                await using var create = conn.CreateCommand();
-                create.CommandText = """
-                    CREATE TABLE "WebSubSubscriptions" (
-                        "Id" INTEGER NOT NULL CONSTRAINT "PK_WebSubSubscriptions" PRIMARY KEY AUTOINCREMENT,
-                        "SourceId" INTEGER NOT NULL,
-                        "Topic" TEXT NOT NULL,
-                        "HubUrl" TEXT NOT NULL,
-                        "Secret" TEXT NOT NULL,
-                        "Status" TEXT NOT NULL,
-                        "LeaseExpiresAt" TEXT NULL,
-                        "CreatedAt" TEXT NOT NULL,
-                        "LastPushAt" TEXT NULL,
-                        "FailCount" INTEGER NOT NULL DEFAULT 0
-                    )
-                    """;
-                await create.ExecuteNonQueryAsync();
-            }
-
-            _schemaEnsured = true;
-        }
-        finally
-        {
-            _schemaLock.Release();
-        }
-    }
+    /// <summary>The schema is owned by EF Core migrations; this applies them once per database (see <see cref="Data.SchemaMigrator"/>).</summary>
+    private static Task EnsureSchemaAsync(AiPulseDbContext db) => Data.SchemaMigrator.EnsureAsync(db);
 }
