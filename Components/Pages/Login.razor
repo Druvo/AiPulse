@@ -93,7 +93,9 @@
 
 @code {
     [SupplyParameterFromForm] private LoginInput Input { get; set; } = new();
-    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "ReturnUrl")] private string? RawReturnUrl { get; set; }
+    /// <summary>Only same-site paths survive; anything else (https://evil, //evil, /\evil) becomes null so we land on the dashboard.</summary>
+    private string? ReturnUrl => AiPulse.Services.Security.LocalUrl.Sanitize(RawReturnUrl);
     [SupplyParameterFromQuery] private string? Error { get; set; }
     private string? _error;
     private bool _googleUsable;
@@ -139,7 +141,7 @@
             principal,
             new AuthenticationProperties { IsPersistent = Input.Remember });
 
-        Nav.NavigateTo(string.IsNullOrWhiteSpace(ReturnUrl) ? "/dashboard" : ReturnUrl);
+        Nav.NavigateTo(ReturnUrl ?? "/dashboard");
     }
 
     public sealed class LoginInput

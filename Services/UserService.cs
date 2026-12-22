@@ -384,12 +384,12 @@ public sealed class UserService
         }
 
         await using var db = await _dbFactory.CreateDbContextAsync();
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == email.Trim().ToLower());
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email != null && u.Email.ToLower() == normalizedEmail);
         if (user is null) return;
 
         var (token, url) = await CreateResetTokenAsync(db, user, buildResetUrl);
         await LogAuditAsync(db, "User.PasswordResetRequested", targetUser: user);
-        await _emailSender.SendAsync(email, "Reset your AiPulse password",
+        await _emailSender.SendAsync(user.Email!, "Reset your AiPulse password",
             $"Someone requested a password reset for your AiPulse account.\n\nReset it here (valid 1 hour): {url}\n\nIf this wasn't you, ignore this email.");
     }
 

@@ -26,7 +26,8 @@
 
 @code {
     [Inject] private ClerkAuthService Clerk { get; set; } = default!;
-    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "ReturnUrl")] private string? RawReturnUrl { get; set; }
+    private string? ReturnUrl => AiPulse.Services.Security.LocalUrl.Sanitize(RawReturnUrl);
     [SupplyParameterFromQuery] private string? Remember { get; set; }
     private (string PublishableKey, string Host)? _clerk;
 

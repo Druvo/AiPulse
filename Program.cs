@@ -40,7 +40,13 @@ builder.Services.AddHttpClient("feeds", c =>
     c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/rss+xml"));
     c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/atom+xml"));
     c.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/xml"));
-});
+})
+// Feed URLs, article links and webhook URLs are user-supplied, so this client must not be usable to reach loopback, the LAN or
+// cloud metadata endpoints (SSRF). Self-hosters who deliberately read feeds from their own network can set
+// Security:AllowPrivateFeedHosts=true.
+.ConfigurePrimaryHttpMessageHandler(sp => sp.GetRequiredService<IConfiguration>().GetValue<bool>("Security:AllowPrivateFeedHosts")
+    ? new SocketsHttpHandler()
+    : new SocketsHttpHandler { ConnectCallback = AiPulse.Services.Security.SsrfGuard.ConnectAsync });
 
 // HttpClient for the Explore page's live lookups (Hugging Face trending, GitHub search/API, and the
 // scraped github.com/trending pages - hence both JSON and HTML in Accept). GitHub's API requires a
@@ -396,9 +402,7 @@ app.MapGet("/auth/external/{provider}", async (string provider, OAuthSettingsSer
     if (scheme is null) return Results.NotFound();
     if (!await oauthSettings.IsUsableAsync(scheme)) return Results.Redirect("/login");
 
-    var safeReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && returnUrl.StartsWith('/') && !returnUrl.StartsWith("//")
-        ? returnUrl
-        : "/dashboard";
+    var safeReturnUrl = AiPulse.Services.Security.LocalUrl.Sanitize(returnUrl) ?? "/dashboard";
     return Results.Challenge(new AuthenticationProperties { RedirectUri = safeReturnUrl }, [scheme]);
 });
 
@@ -426,8 +430,7 @@ app.MapPost("/auth/clerk/session", async (ClerkSessionRequest body, HttpContext 
         new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
         new AuthenticationProperties { IsPersistent = body.Remember });
 
-    var returnUrl = !string.IsNullOrWhiteSpace(body.ReturnUrl) && body.ReturnUrl.StartsWith('/') && !body.ReturnUrl.StartsWith("//") && !body.ReturnUrl.Contains('\\')
-        ? body.ReturnUrl : "/dashboard";
+    var returnUrl = AiPulse.Services.Security.LocalUrl.Sanitize(body.ReturnUrl) ?? "/dashboard";
     return Results.Json(new { redirect = returnUrl });
 });
 
