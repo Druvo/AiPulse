@@ -165,3 +165,32 @@ public class FeedHistoryConsolidationTests : IDisposable
         Assert.Equal(posts.Max(p => p.Published), kept[0].Published);
     }
 }
+
+public class HostAwarePollingTests
+{
+    private static FeedSource Src(string name, string host) => new() { Name = name, Url = $"https://{host}/feed/{name}", Category = "News" };
+
+    [Fact]
+    public void Only_sources_on_a_crowded_host_are_the_slow_group()
+    {
+        var sources = new List<FeedSource>();
+        sources.AddRange(Enumerable.Range(0, FeedPollOrder.CrowdedHostThreshold + 1).Select(i => Src("yt" + i, "www.youtube.com")));
+        sources.AddRange(Enumerable.Range(0, FeedPollOrder.CrowdedHostThreshold).Select(i => Src("gh" + i, "github.com")));   // exactly at the threshold: not crowded
+        sources.Add(Src("blog", "example.org"));
+
+        var crowded = FeedPollOrder.CrowdedSources(sources);
+
+        Assert.Equal(FeedPollOrder.CrowdedHostThreshold + 1, crowded.Count);
+        Assert.All(crowded, s => Assert.Contains("youtube", s.Url));
+    }
+
+    [Fact]
+    public void Ordering_still_puts_ordinary_hosts_first()
+    {
+        var sources = new List<FeedSource>();
+        sources.AddRange(Enumerable.Range(0, 10).Select(i => Src("yt" + i, "www.youtube.com")));
+        sources.Add(Src("blog", "example.org"));
+
+        Assert.Equal("blog", FeedPollOrder.Order(sources)[0].Name);
+    }
+}

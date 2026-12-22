@@ -52,6 +52,7 @@ public sealed class FeedWatcherService : BackgroundService
         ILogger<FeedWatcherService> log)
     {
         _feeds = feeds;
+        _feeds.OrdinarySourcesFetched += OnOrdinarySourcesFetched;
         _env = env;
         _notify = notify;
         _history = history;
@@ -85,6 +86,33 @@ public sealed class FeedWatcherService : BackgroundService
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
+    // Links the early save (below) stored that no poll has yet judged for alerts. A poll's alert pass treats these as NOT known, so saving
+    // early never swallows an alert.
+    private readonly object _earlyGate = new();
+    private readonly HashSet<string> _pendingAlertLinks = new();
+
+    /// <summary>
+    /// A poll takes minutes because crowded hosts (YouTube, GitHub, Reddit) are paced one request at a time, but the ordinary hosts are in
+    /// within seconds. Save those straight away so the history, the public API and the weekly digest are not waiting on the slow tail.
+    /// The alert pass still runs once, at the end of the poll, over everything the poll found (see <see cref="_pendingAlertLinks"/>).
+    /// </summary>
+    private void OnOrdinarySourcesFetched(IReadOnlyList<FeedItem> items)
+    {
+        lock (_earlyGate)
+        {
+            var known = _history.Items.Select(i => i.Link).ToHashSet();
+            foreach (var item in items)
+                if (!string.IsNullOrEmpty(item.Link) && !known.Contains(item.Link)) _pendingAlertLinks.Add(item.Link);
+            _history.Record(FeedDeduplicator.Deduplicate(items).ToList());
+        }
+    }
+
+    public override void Dispose()
+    {
+        _feeds.OrdinarySourcesFetched -= OnOrdinarySourcesFetched;
+        base.Dispose();
+    }
+
     private async Task PollAsync(CancellationToken ct)
     {
         var result = await _feeds.GetAsync(force: true, ct);
@@ -93,7 +121,14 @@ public sealed class FeedWatcherService : BackgroundService
         // Its history is persisted to disk and loaded on startup, so this survives restarts - unlike the
         // old in-memory-only "seen" set, which forgot everything on every restart and silently re-seeded
         // instead of alerting, even for items that had genuinely arrived while the app was down.
-        var alreadyKnown = _history.Items.Select(i => i.Link).ToHashSet();
+        // Links saved early this poll (see OnOrdinarySourcesFetched) still count as new here.
+        HashSet<string> alreadyKnown;
+        lock (_earlyGate)
+        {
+            alreadyKnown = _history.Items.Select(i => i.Link).ToHashSet();
+            alreadyKnown.ExceptWith(_pendingAlertLinks);
+            _pendingAlertLinks.Clear();
+        }
         _history.Record(result.Items);
 
         try { await _webSub.RenewExpiringAsync(_kb.Sources, ct); }
