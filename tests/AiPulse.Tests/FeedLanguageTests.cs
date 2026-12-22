@@ -64,3 +64,18 @@ public class FeedLanguageTests
         Assert.False(FeedQuality.Keep(Post("Zorgen over persoonlijke AI-agents: 'Verleidelijk, maar je privacy is weg' voor iedereen")));
     }
 }
+
+public class BanglaSourceTests
+{
+    [Fact]
+    public void The_seed_list_includes_a_Bangla_source_and_its_real_headlines_pass_the_language_filter()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Data", "sources.json");
+        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "Data", "sources.json");
+        var json = File.ReadAllText(path);
+        Assert.Contains("techshohor.com/feed", json);
+
+        foreach (var title in new[] { "এআই হাব গড়তে ডিজিটাল অবকাঠামো উন্নয়নে জোর", "ইজিএসএম নিলামে বিটিআরসির ২৫৬ কোটি টাকার স্পেকট্রাম" })
+            Assert.True(FeedLanguage.IsEnglishOrBangla(title), title);
+    }
+}

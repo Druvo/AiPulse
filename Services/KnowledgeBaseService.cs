@@ -368,6 +368,22 @@ public sealed class KnowledgeBaseService
             changed = true;
         }
 
+        if (!existingNames.Contains("Tech Shohor (বাংলা)", StringComparer.OrdinalIgnoreCase))
+        {
+            db.Sources.Add(new SourceRecord
+            {
+                Name = "Tech Shohor (বাংলা)",
+                Url = "https://techshohor.com/feed",
+                Category = "News",
+                Enabled = true,
+                Note = "Bangla tech news with regular AI and digital-infrastructure coverage.",
+                ContentType = "News",
+                Level = "Beginner",
+                Tags = new[] { "Bangla" }
+            });
+            changed = true;
+        }
+
         var googleAi = await db.Sources.FirstOrDefaultAsync(s => s.Name == "Google · AI");
         if (googleAi is not null && googleAi.Url == "https://blog.google/technology/ai/rss/")
         {
