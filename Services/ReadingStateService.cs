@@ -83,19 +83,14 @@ public sealed partial class ReadingStateService
 
     private ReadingState Load()
     {
-        try
-        {
-            if (File.Exists(_path))
-                return JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(_path!)) ?? new ReadingState();
-        }
-        catch { /* corrupt file -> start fresh */ }
-        return new ReadingState();
+        lock (ReadingStateFile.LockFor(_path!)) return ReadingStateFile.Read(_path!);
     }
 
     private void Save()
     {
         // Caller holds _lock. Anonymous circuits have no backing file by design - see EnsureLoaded.
+        // The file lock is shared with MobileReadingStore and the static Fever/capture helpers, and the write is atomic.
         if (_path is null) return;
-        File.WriteAllText(_path!, JsonSerializer.Serialize(_state, JsonOpts));
+        lock (ReadingStateFile.LockFor(_path)) ReadingStateFile.Write(_path, _state!);
     }
 }

@@ -80,10 +80,7 @@ public sealed partial class ReadingStateService
         if (!File.Exists(statePath)) return;
         try
         {
-            var state = JsonSerializer.Deserialize<ReadingState>(File.ReadAllText(statePath));
-            if (state is null || state.FeverApiKey is null) return;
-            state.FeverApiKey = null;
-            File.WriteAllText(statePath, JsonSerializer.Serialize(state, JsonOpts));
+            ReadingStateFile.Mutate(statePath, state => state.FeverApiKey = null);
         }
         catch { /* corrupt file - leave as-is, nothing more we can safely do here */ }
     }
@@ -166,7 +163,7 @@ public sealed partial class ReadingStateService
             }
 
             if (changed)
-                File.WriteAllText(path, JsonSerializer.Serialize(state, JsonOpts));
+                lock (ReadingStateFile.LockFor(path)) ReadingStateFile.Write(path, state);
         }
         return fixedCount;
     }
