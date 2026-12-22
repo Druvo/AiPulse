@@ -113,6 +113,16 @@ internal static class FeedDeduplicator
         return result;
     }
 
+    /// <summary>Same normalised key the deduplicator groups by (null when the title carries too little signal to dedupe safely).</summary>
+    internal static string? TitleKey(string title) => NormalizedTitleKey(title);
+
+    /// <summary>True when two <see cref="TitleKey"/>s are the same story: identical, or word-set overlap at the fuzzy threshold.</summary>
+    internal static bool KeysMatch(string a, string b) =>
+        a == b || OverlapCoefficient(new HashSet<string>(a.Split(' ')), new HashSet<string>(b.Split(' '))) >= FuzzyDuplicateThreshold;
+
+    /// <summary>Two items inside this window can be the same story; further apart they are treated as different stories.</summary>
+    internal static readonly TimeSpan SameStoryWindow = TimeSpan.FromDays(3);
+
     private static double OverlapCoefficient(HashSet<string> a, HashSet<string> b)
     {
         if (a.Count == 0 || b.Count == 0) return 0;

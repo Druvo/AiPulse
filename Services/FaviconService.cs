@@ -72,7 +72,7 @@ public sealed class FaviconService
         {
             var client = _httpFactory.CreateClient("feeds");
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-            var html = await client.GetStringAsync($"https://{host}/", cts.Token);
+            var html = await WebFetch.GetHtmlAsync(client, $"https://{host}/", cts.Token);
             var doc = new HtmlDocument();
             doc.LoadHtml(html);
             var content = doc.DocumentNode.SelectSingleNode("//meta[@name='theme-color']")?.GetAttributeValue("content", "");
@@ -97,7 +97,7 @@ public sealed class FaviconService
 
         try
         {
-            var html = await client.GetStringAsync($"https://{host}/", cts.Token);
+            var html = await WebFetch.GetHtmlAsync(client, $"https://{host}/", cts.Token);
             var doc = new HtmlDocument();
             doc.LoadHtml(html);
 
@@ -122,7 +122,7 @@ public sealed class FaviconService
     {
         try
         {
-            using var resp = await client.GetAsync(url, ct);
+            using var resp = await WebFetch.GetAsync(client, url, WebFetch.ImageAccept, ct: ct);
             if (!resp.IsSuccessStatusCode) return null;
 
             var contentType = resp.Content.Headers.ContentType?.MediaType ?? "image/x-icon";

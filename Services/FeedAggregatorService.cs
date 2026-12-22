@@ -227,6 +227,10 @@ public sealed class FeedAggregatorService
                 await MaybeSubscribeAsync(source, hubUrl, ct);
         }
 
+        // Hashtag timelines (Mastodon /tags/ai.rss) are open to anyone: keep only real, on-topic posts.
+        if (FeedQuality.IsHashtagTimeline(source))
+            items = items.Where(FeedQuality.Keep).OrderByDescending(i => i.Published).Take(FeedQuality.MaxPerTimelinePoll).ToList();
+
         var vocab = GetTagVocab();
         for (var i = 0; i < items.Count; i++)
             items[i] = items[i] with { Tags = TagFor(items[i], vocab) };

@@ -659,6 +659,14 @@ using (var scope = app.Services.CreateScope())
 
     // One-time repair for items/bookmarks recorded before the "(untitled)" fix - no-op on subsequent runs.
     var history = scope.ServiceProvider.GetRequiredService<FeedHistoryService>();
+    // Posts from hashtag timelines (Mastodon /tags/*.rss) stored before the quality gate existed: drop the junk once.
+    var timelineSources = kb.Sources.Where(FeedQuality.IsHashtagTimeline).Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var newestTimelinePosts = history.Items.Where(i => timelineSources.Contains(i.SourceName)).GroupBy(i => i.SourceName)
+        .SelectMany(g => g.OrderByDescending(i => i.Published).Take(FeedQuality.MaxStoredPerTimeline)).Select(i => i.Link).ToHashSet();
+    var prunedPosts = timelineSources.Count == 0 ? 0 : history.PruneWhere(i => timelineSources.Contains(i.SourceName) && (!FeedQuality.Keep(i) || !newestTimelinePosts.Contains(i.Link)));
+    if (prunedPosts > 0) app.Logger.LogInformation("Removed {Count} off-topic, empty or surplus hashtag-timeline post(s) from the stored history", prunedPosts);
+    var foldedDuplicates = history.ConsolidateDuplicates();
+    if (foldedDuplicates > 0) app.Logger.LogInformation("Folded {Count} duplicate stor(y/ies) already in the stored history into their first copy", foldedDuplicates);
     var repairedTitles = history.RepairUntitledTitles();
     var repairedBookmarks = ReadingStateService.RepairUntitledBookmarksForAllUsers(app.Environment, history);
     if (repairedTitles > 0 || repairedBookmarks > 0)

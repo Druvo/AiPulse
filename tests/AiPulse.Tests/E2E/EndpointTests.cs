@@ -53,7 +53,7 @@ public class EndpointTests(AiPulseAppFactory app)
         XNamespace atom = "http://www.w3.org/2005/Atom";
         var feed = XDocument.Parse(await response.Content.ReadAsStringAsync());
         var titles = feed.Descendants(atom + "entry").Select(e => (string?)e.Element(atom + "title")).ToList();
-        Assert.Contains(titles, t => t is not null && t.StartsWith("E2E headline", StringComparison.Ordinal));
+        Assert.Contains(titles, t => t is not null && t.StartsWith("E2E ", StringComparison.Ordinal));
 
         var tagged = XDocument.Parse(await client.GetStringAsync("/feed.xml?tag=" + AiPulseAppFactory.SeededTag));
         Assert.Contains(AiPulseAppFactory.SeededTag, (string?)tagged.Root!.Element(atom + "title") ?? "");

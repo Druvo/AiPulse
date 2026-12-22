@@ -34,8 +34,14 @@ internal static class FeedTextUtils
 
         if (!string.IsNullOrWhiteSpace(cleanedSummary))
         {
+            // Links and bare hashtags make poor headlines ("# meme # ai", "https://www. site.com/..."), so prefer the readable text,
+            // and cut at a word boundary instead of mid-word.
+            var readable = FeedQuality.ReadableText(cleanedSummary);
+            var basis = readable.Length >= 12 ? readable : cleanedSummary;
             const int max = 80;
-            return cleanedSummary.Length > max ? cleanedSummary[..max].TrimEnd() + "…" : cleanedSummary;
+            if (basis.Length <= max) return basis;
+            var cut = basis.LastIndexOf(' ', max);
+            return basis[..(cut >= 40 ? cut : max)].TrimEnd(' ', ',', ';', ':', '-', '|') + "…";
         }
 
         return $"New post from {sourceName}";

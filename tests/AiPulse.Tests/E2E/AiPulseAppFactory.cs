@@ -222,11 +222,21 @@ public sealed class FakeOutbound
     public static IEnumerable<FeedItem> HistoryItems()
     {
         var now = DateTimeOffset.UtcNow;
+        // Genuinely different headlines: ones that differ only by a number are one story to the deduplicator and get folded together.
+        string[] headlines =
+        {
+            "Agents ship a new orchestration framework for developers",
+            "Researchers publish open weights for compact reasoning models",
+            "Cloud providers announce cheaper inference pricing tiers",
+            "Benchmark suite measures long context retrieval accuracy",
+            "Startup raises funding for autonomous coding assistants",
+            "Regulators outline transparency rules for foundation models",
+        };
         for (var i = 0; i < 6; i++)
         {
             yield return new FeedItem
             {
-                Title = $"E2E headline {i}: agents ship a new framework",
+                Title = $"E2E {headlines[i]}",
                 Link = $"https://{WireHost}/posts/{i}",
                 Summary = "A short summary of the E2E test story about agents.",
                 Published = now.AddHours(-i),

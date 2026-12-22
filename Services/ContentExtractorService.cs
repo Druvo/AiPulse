@@ -44,7 +44,7 @@ public sealed class ContentExtractorService
             var client = _httpFactory.CreateClient("feeds");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(10));
-            var html = await client.GetStringAsync(url, cts.Token);
+            var html = await WebFetch.GetHtmlAsync(client, url, cts.Token);
             extracted = Extract(html, url);
         }
         catch (Exception ex)
