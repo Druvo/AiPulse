@@ -23,6 +23,9 @@ internal static class FeedQuality
         @"machine learning|neural (?:nets?|networks?)|generative|artificial intelligence|agentic|language models?|opus|sonnet)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    // The same "is this really about AI" test for Bangla posts.
+    private static readonly Regex BanglaAiTerms = new(@"এআই|এ\s?আই|কৃত্রিম\s?বুদ্ধিমত্তা|চ্যাটজিপিটি|মেশিন\s?লার্নিং|ওপেনএআই|জেমিনি|ক্লড", RegexOptions.Compiled);
+
     /// <summary>A hashtag timeline returns ~20 of the newest posts every poll, so left alone it outweighs every real news source in a
     /// recency-sorted list. Each poll keeps at most this many of its best (newest, on-topic) posts.</summary>
     public const int MaxPerTimelinePoll = 3;
@@ -31,7 +34,6 @@ internal static class FeedQuality
     public const int MaxStoredPerTimeline = 15;
 
     private const int MinTextChars = 30;
-    private const double MinLatinShare = 0.7;
 
     public static bool IsHashtagTimeline(FeedSource source) => TagTimeline.IsMatch(source.Url ?? "");
 
@@ -45,11 +47,7 @@ internal static class FeedQuality
         var text = ReadableText(item.Title + " " + item.Summary);
         if (text.Length < MinTextChars) return false;
 
-        var letters = text.Where(char.IsLetter).ToList();
-        if (letters.Count == 0) return false;
-        var latin = letters.Count(c => c < 0x250); // Basic Latin through Latin Extended-B: English, German, French, ...
-        if ((double)latin / letters.Count < MinLatinShare) return false;
-
-        return AiTerms.IsMatch(text);
+        if (!FeedLanguage.IsEnglishOrBangla(text)) return false;
+        return AiTerms.IsMatch(text) || BanglaAiTerms.IsMatch(text);
     }
 }

@@ -665,6 +665,8 @@ using (var scope = app.Services.CreateScope())
         .SelectMany(g => g.OrderByDescending(i => i.Published).Take(FeedQuality.MaxStoredPerTimeline)).Select(i => i.Link).ToHashSet();
     var prunedPosts = timelineSources.Count == 0 ? 0 : history.PruneWhere(i => timelineSources.Contains(i.SourceName) && (!FeedQuality.Keep(i) || !newestTimelinePosts.Contains(i.Link)));
     if (prunedPosts > 0) app.Logger.LogInformation("Removed {Count} off-topic, empty or surplus hashtag-timeline post(s) from the stored history", prunedPosts);
+    var otherLanguage = history.PruneWhere(i => !FeedLanguage.IsAllowed(i));
+    if (otherLanguage > 0) app.Logger.LogInformation("Removed {Count} stored stor(y/ies) that are not in English or Bangla", otherLanguage);
     var foldedDuplicates = history.ConsolidateDuplicates();
     if (foldedDuplicates > 0) app.Logger.LogInformation("Folded {Count} duplicate stor(y/ies) already in the stored history into their first copy", foldedDuplicates);
     var repairedTitles = history.RepairUntitledTitles();
