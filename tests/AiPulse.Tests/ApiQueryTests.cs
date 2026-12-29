@@ -392,4 +392,25 @@ public class ApiRateLimiterTests
         var results = await Task.WhenAll(Enumerable.Range(0, 400).Select(_ => Task.Run(() => limiter.Acquire("same", policy))));
         Assert.Equal(100, results.Count(r => r.Allowed));
     }
+
+    [Fact]
+    public async Task Dispose_racing_live_callers_never_throws()
+    {
+        // Regression: Dispose() is registered as an ApplicationStopping hook and can run while request
+        // threads are still inside Acquire(). It must not touch a partition's limiter without the same
+        // lock Acquire/MaybeSweep use, or a concurrent Acquire can hit a disposed FixedWindowRateLimiter.
+        var limiter = new ApiRateLimiter(new ManualTime());
+        var policy = new ApiRateLimitPolicy("d", 100, TimeSpan.FromMinutes(1));
+        using var stop = new CancellationTokenSource();
+
+        var callers = Enumerable.Range(0, 8).Select(i => Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested) limiter.Acquire("ip:" + (i % 3), policy);
+        })).ToArray();
+
+        await Task.Delay(20);
+        limiter.Dispose();
+        stop.Cancel();
+        await Task.WhenAll(callers);
+    }
 }

@@ -129,7 +129,17 @@ public sealed class ApiRateLimiter : IDisposable
 
     public void Dispose()
     {
-        foreach (var p in _partitions.Values) p.Limiter.Dispose();
-        _partitions.Clear();
+        // Mirrors MaybeSweep: take each partition's lock before disposing its limiter, so a concurrent
+        // TryAcquire (still running as the app shuts down) sees Removed and starts over on a fresh
+        // partition instead of racing this thread to use/dispose the same FixedWindowRateLimiter.
+        foreach (var (key, partition) in _partitions)
+        {
+            lock (partition)
+            {
+                if (!_partitions.TryRemove(new KeyValuePair<string, Partition>(key, partition))) continue;
+                partition.Removed = true;
+                partition.Limiter.Dispose();
+            }
+        }
     }
 }
