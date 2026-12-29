@@ -1,7 +1,7 @@
 /* Landing page (/) - the public front door. Same --ap-* tokens as the app (app.css), its own layout:
-   frosted nav -> aurora hero with a content-free product preview -> live numbers -> source strip -> bento features -> how it works -> FAQ
-   -> gradient CTA -> footer. Every number is live from SiteStatsService; nothing is invented (no testimonials, logos or pricing).
-   Motion: one load-in stagger, a slow aurora drift and scroll-driven reveals, all off under prefers-reduced-motion. */
+   frosted nav -> hero with a content-free product preview -> live numbers -> source strip -> bento features -> how it works -> FAQ
+   -> closing CTA -> footer. Every number is live from SiteStatsService; nothing is invented (no testimonials, logos or pricing).
+   Motion: one load-in stagger, a slow single-blob drift and scroll-driven reveals, all off under prefers-reduced-motion. */
 
 html, body { overflow-x: clip; }
 
@@ -117,10 +117,6 @@ html, body { overflow-x: clip; }
 .landing-btn--outline:hover { background: var(--ap-surface-2); transform: translateY(-1px); box-shadow: var(--ap-shadow-sm); }
 .landing a.landing-btn--text, .landing-btn--text { color: var(--ap-text-secondary); padding-inline: .7rem; }
 .landing-btn--text:hover { color: var(--ap-text); background: var(--ap-surface-2); }
-.landing a.landing-btn--light { color: oklch(24% .08 285); background: #fff; box-shadow: 0 6px 22px oklch(10% .05 285 / .3); }
-.landing-btn--light:hover { transform: translateY(-1px); box-shadow: 0 10px 30px oklch(10% .05 285 / .4); }
-.landing a.landing-btn--ghost-light { color: #fff; border-color: oklch(100% 0 0 / .35); background: oklch(100% 0 0 / .08); }
-.landing-btn--ghost-light:hover { background: oklch(100% 0 0 / .16); }
 .landing-link { display: inline-flex; align-items: center; gap: .35rem; font-weight: 600; font-size: .9rem; color: var(--ap-link) !important; }
 .landing-link:hover { text-decoration: underline; }
 
@@ -138,11 +134,10 @@ html, body { overflow-x: clip; }
 .landing-hero__aurora { position: absolute; inset: -6rem -20vw 0; z-index: -2; overflow: hidden; pointer-events: none; }
 .landing-hero__aurora span {
     position: absolute; border-radius: 50%;
-    animation: aurora-drift 24s var(--ap-ease-in-out) infinite alternate;
+    animation: aurora-drift 32s var(--ap-ease-in-out) infinite alternate;
 }
-.landing-hero__aurora span:nth-child(1) { width: 52rem; height: 36rem; left: 50%; top: -6rem; margin-left: -40rem; background: radial-gradient(closest-side, var(--ap-aurora-1), transparent); }
-.landing-hero__aurora span:nth-child(2) { width: 46rem; height: 34rem; left: 50%; top: 2rem; margin-left: -6rem; background: radial-gradient(closest-side, var(--ap-aurora-2), transparent); animation-duration: 28s; animation-delay: -8s; }
-.landing-hero__aurora span:nth-child(3) { width: 40rem; height: 30rem; left: 50%; top: 16rem; margin-left: -22rem; background: radial-gradient(closest-side, var(--ap-aurora-3), transparent); animation-duration: 32s; animation-delay: -14s; }
+.landing-hero__aurora span:nth-child(1) { width: 46rem; height: 30rem; left: 50%; top: -4rem; margin-left: -23rem; background: radial-gradient(closest-side, var(--ap-aurora-1), transparent); }
+.landing-hero__aurora span:nth-child(2), .landing-hero__aurora span:nth-child(3) { display: none; }
 .landing-hero__grid {
     position: absolute; inset: 0 -20vw; z-index: -1; pointer-events: none;
     background-image: linear-gradient(color-mix(in oklch, var(--ap-text) 6%, transparent) 1px, transparent 1px),
@@ -237,20 +232,9 @@ html, body { overflow-x: clip; }
 .preview-lines span:first-child { width: 85%; background: color-mix(in oklch, var(--ap-text) 22%, var(--ap-surface-3)); }
 .preview-lines .short { width: 45%; }
 @keyframes preview-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.preview-float {
-    position: absolute; display: inline-flex; align-items: center; gap: .45rem;
-    padding: .5rem .8rem; font-size: .8rem; font-weight: 600; color: var(--ap-text);
-    background: var(--ap-surface); border: 1px solid var(--ap-border); border-radius: 999px; box-shadow: var(--ap-shadow-md);
-    animation: float 6s var(--ap-ease-in-out) infinite alternate;
-}
-.preview-float .ap-icon { color: var(--ap-link); }
-.preview-float--a { top: 22%; left: -1.5rem; }
-.preview-float--b { bottom: 14%; right: -1.25rem; animation-delay: -3s; }
-@keyframes float { from { transform: translateY(-4px); } to { transform: translateY(6px); } }
 @media (max-width: 48rem) {
     .preview-body { grid-template-columns: minmax(0, 1fr); }
     .preview-side { display: none; }
-    .preview-float { display: none; }
 }
 @media (max-width: 30rem) {
     .preview-card:nth-of-type(3) { display: none; }
@@ -370,9 +354,8 @@ html, body { overflow-x: clip; }
     background: var(--ap-surface); border: 1px solid var(--ap-border); border-radius: var(--ap-radius-lg); box-shadow: var(--ap-shadow-sm);
 }
 .step__num {
-    display: grid; place-items: center; width: 2.25rem; height: 2.25rem; margin-bottom: 1rem; border-radius: 50%;
-    font-family: var(--ap-font-display); font-weight: 700; color: var(--ap-on-accent);
-    background-color: var(--ap-accent); background-image: var(--ap-gradient-btn); box-shadow: var(--ap-glow);
+    display: block; margin-bottom: .6rem;
+    font-family: var(--ap-font-mono); font-weight: 600; font-size: 1.1rem; color: var(--ap-muted);
 }
 .step h3 { font-size: 1.1rem; margin: 0 0 .45rem; }
 .step p { margin: 0; font-size: .92rem; color: var(--ap-text-secondary); line-height: 1.55; }
@@ -408,19 +391,18 @@ html, body { overflow-x: clip; }
 .landing-cta__card {
     position: relative; isolation: isolate; overflow: hidden;
     padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.25rem, 5vw, 4rem);
-    text-align: center; color: #fff;
-    background-color: oklch(38% .17 265);
-    background-image: linear-gradient(135deg, oklch(36% .19 285), oklch(40% .14 245) 55%, oklch(42% .1 215));
+    text-align: center;
+    background: var(--ap-surface);
+    border: 1px solid color-mix(in oklch, var(--ap-accent) 25%, var(--ap-border));
     border-radius: var(--ap-radius-xl);
-    box-shadow: var(--ap-shadow-lg);
+    box-shadow: var(--ap-shadow-sm);
 }
 .landing-cta__glow {
     position: absolute; inset: -40% -10% auto; height: 120%; z-index: -1; pointer-events: none;
-    background: radial-gradient(closest-side at 30% 40%, oklch(70% .2 300 / .45), transparent), radial-gradient(closest-side at 75% 60%, oklch(78% .13 205 / .4), transparent);
-    animation: aurora-drift 20s var(--ap-ease-in-out) infinite alternate;
+    background: radial-gradient(closest-side at 30% 40%, color-mix(in oklch, var(--ap-accent) 10%, transparent), transparent);
 }
-.landing-cta__card h2 { font-size: var(--ap-font-size-3xl); letter-spacing: -.03em; margin: 0 auto .75rem; max-width: 30ch; color: #fff; }
-.landing-cta__card p { margin: 0 0 1.75rem; color: oklch(92% .03 280); font-size: 1.05rem; }
+.landing-cta__card h2 { font-size: var(--ap-font-size-3xl); letter-spacing: -.03em; margin: 0 auto .75rem; max-width: 30ch; }
+.landing-cta__card p { margin: 0 0 1.75rem; color: var(--ap-text-secondary); font-size: 1.05rem; }
 
 /* ---------- Footer ---------- */
 .landing-footer { border-top: 1px solid var(--ap-border); background: var(--ap-surface); }
@@ -465,6 +447,6 @@ html, body { overflow-x: clip; }
 
 @media (prefers-reduced-motion: reduce) {
     .reveal { animation: none; opacity: 1; transform: none; }
-    .landing-hero__aurora span, .landing-cta__glow, .preview-float, .live-dot, .preview-card { animation: none !important; }
+    .landing-hero__aurora span, .landing-cta__glow, .live-dot, .preview-card { animation: none !important; }
     .landing-btn:hover, .bento-cell:hover { transform: none; }
 }
