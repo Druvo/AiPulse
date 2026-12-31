@@ -4,6 +4,10 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Local data and leftovers must never be part of a build or publish. The Web SDK treats any *.json in the project folder as
+         content, so without this a publish from a working folder carries this machine's App_Data (bookmarks, read state, feed history),
+         and copying it over a server overwrites the server's data. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);App_Data\**;backups\**;publish\**;DeployAiPulse\**;graphify-out\**;TestResults\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,6 +28,8 @@
   <ItemGroup>
     <!-- Curated knowledge base + feed sources. Edit these files to grow the dashboard. -->
     <Content Update="Data\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Developer-only settings stay on the developer's machine. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
