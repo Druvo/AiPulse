@@ -229,7 +229,7 @@
             <div class="news-list news-list--@ContentUi.DensityKey(_density)">
                 @foreach (var (item, idx) in items.Select((it, i) => (it, i)))
                 {
-                    <div class="news-item" id="news-item-@idx" @key="item.Link">
+                    <div class="news-item" id="news-item-@idx" @key="@(item.Link.Length > 0 ? item.Link : $"no-link-{idx}")">
                         <FeedItemCard Item="item" Layout="@ContentUi.CardLayout(_density)"
                                       IsNew="IsNewItem(item)"
                                       WatchedKeyword='@Reading.MatchWatchlist(item.Title + " " + item.Summary)'

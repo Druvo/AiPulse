@@ -28,11 +28,42 @@ internal static class FeedDeduplicator
     // (~0.5-0.67 overlap in practice) and "different stories sharing a couple of generic terms" (~0.3).
     private const double FuzzyDuplicateThreshold = 0.5;
 
+    /// <summary>
+    /// One item per link, keeping the earliest copy and remembering the other sources. Two searches (or two sources) can return the
+    /// same page, and a short title is never merged by title, so this is the only thing that catches it. The News list keys its rows
+    /// by link: a repeat there is not just noise, it throws while rendering and drops the reader's connection. Items without a link
+    /// are left alone.
+    /// </summary>
+    internal static List<FeedItem> CollapseSameLink(IEnumerable<FeedItem> items)
+    {
+        var kept = new List<FeedItem>();
+        var byLink = new Dictionary<string, int>(StringComparer.Ordinal); // same comparison the render keys use
+        foreach (var item in items)
+        {
+            if (string.IsNullOrEmpty(item.Link) || byLink.TryAdd(item.Link, kept.Count))
+            {
+                kept.Add(item);
+                continue;
+            }
+
+            var at = byLink[item.Link];
+            var (primary, other) = item.Published < kept[at].Published ? (item, kept[at]) : (kept[at], item);
+            kept[at] = primary with
+            {
+                AlsoSeenOn = primary.AlsoSeenOn.Concat(other.AlsoSeenOn).Append(other.SourceName)
+                    .Where(s => !s.Equals(primary.SourceName, StringComparison.OrdinalIgnoreCase))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+                Tags = primary.Tags.Concat(other.Tags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            };
+        }
+        return kept;
+    }
+
     public static IEnumerable<FeedItem> Deduplicate(IEnumerable<FeedItem> items)
     {
         var groups = new Dictionary<string, List<FeedItem>>();
         var keyOrder = new List<string>();
-        foreach (var item in items)
+        foreach (var item in CollapseSameLink(items))
         {
             var key = NormalizedTitleKey(item.Title);
             if (key is null)
@@ -68,6 +99,7 @@ internal static class FeedDeduplicator
 
                 var primary = cluster.OrderBy(i => i.Published).First();
                 var others = cluster.Where(i => i != primary).Select(i => i.SourceName)
+                    .Concat(cluster.SelectMany(i => i.AlsoSeenOn)) // sources already folded in by the same-link pass
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 var mergedTags = cluster.SelectMany(i => i.Tags).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 

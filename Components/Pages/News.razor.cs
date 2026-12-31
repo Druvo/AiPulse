@@ -325,7 +325,8 @@ public partial class News
             FeedDeduplicator.TitleKey(h.Title) is { } k && liveByKey.TryGetValue(k, out var times)
             && times.Any(t => (t - h.Published).Duration() <= FeedDeduplicator.SameStoryWindow);
 
-        var merged = live.Items
+        // A progress tick is the raw, unmerged list of what has arrived so far, so the same link can be in it twice.
+        var merged = FeedDeduplicator.CollapseSameLink(live.Items)
             .Concat(History.Items.Where(i => !liveLinks.Contains(i.Link) && !SameStoryAsLive(i)))
             .OrderByDescending(i => i.Published)
             .ToList();

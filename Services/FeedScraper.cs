@@ -14,7 +14,8 @@ internal static class FeedScraper
         if (string.IsNullOrWhiteSpace(source.ScrapeItemXPath))
             throw new InvalidOperationException("Scrape source is missing an item XPath selector.");
 
-        var html = await http.GetStringAsync(source.Url, ct);
+        // Ask for HTML: the client's default Accept lists feed types only, and github.com answers that with 406.
+        var html = await WebFetch.GetHtmlAsync(http, source.Url, ct);
 
         var doc = new HtmlDocument();
         doc.LoadHtml(html);
