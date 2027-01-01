@@ -1,6 +1,7 @@
 @inject ReadingStateService Reading
 @inject ObsidianExportService Export
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @inject ToastService Toasts
 
 @* The "Integrations" section of Settings: API tokens, the Fever API password, the quick-capture bookmarklet and the Obsidian export.
@@ -63,12 +64,19 @@
 
     <div class="set-card">
         <h3 class="set-title"><Icon Name="download" Size="16" /> Export to Obsidian</h3>
-        <p class="set-help">Folder to write <code>AiPulse Reading List.md</code> into. Point this at your Obsidian vault to export there.</p>
-        <div class="input-group add-row">
-            <label class="visually-hidden" for="export-path">Export folder</label>
-            <input id="export-path" class="form-control" placeholder="@Export.TargetDir" @bind="_exportPath" />
-            <button class="btn btn-primary" @onclick="SavePath">Save</button>
-        </div>
+        @if (Export.WritesToServer)
+        {
+            <p class="set-help">Folder on the server to write <code>AiPulse Reading List.md</code> into. Point this at your Obsidian vault to export there. Only admins can set it.</p>
+            <div class="input-group add-row">
+                <label class="visually-hidden" for="export-path">Export folder</label>
+                <input id="export-path" class="form-control" placeholder="@Export.TargetDir" @bind="_exportPath" />
+                <button class="btn btn-primary" @onclick="SavePath">Save</button>
+            </div>
+        }
+        else
+        {
+            <p class="set-help">Download your reading list as <code>AiPulse Reading List.md</code>, then drop it into your Obsidian vault.</p>
+        }
         <button class="btn btn-outline-success" @onclick="ExportNow"><Icon Name="download" Size="15" /> Export reading list now</button>
     </div>
     @* ANCHOR: integrations-extra - add further integrations here *@
@@ -122,13 +130,14 @@
 
     private void SavePath()
     {
+        if (!Export.WritesToServer) return;
         Reading.SetObsidianExportPath(_exportPath);
         Toasts.Show("Export folder saved.");
     }
 
-    private void ExportNow()
+    private async Task ExportNow()
     {
-        var path = Export.ExportReadingList();
-        Toasts.Show($"Exported {Reading.Bookmarks.Count} item(s) to {path}");
+        var path = await Export.ExportReadingListAsync(JS);
+        Toasts.Show(path is null ? $"Downloaded {Reading.Bookmarks.Count} item(s)." : $"Exported {Reading.Bookmarks.Count} item(s) to {path}");
     }
 }

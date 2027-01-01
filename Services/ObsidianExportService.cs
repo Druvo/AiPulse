@@ -1,32 +1,54 @@
 using System.Text;
 using AiPulse.Models;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.JSInterop;
 
 namespace AiPulse.Services;
 
-/// <summary>Writes the reading list to a Markdown note (designed to drop straight into an Obsidian vault).</summary>
+/// <summary>
+/// Turns the reading list and learning notes into Markdown notes (designed to drop straight into an Obsidian vault).
+/// The export folder is a path on the server, so only an admin may choose one or have anything written there: signup
+/// can be open, and a member able to pick the path could write into any folder the app's account can. Everyone else
+/// gets the same note as a browser download. A path a member saved before this rule is ignored.
+/// </summary>
 public sealed class ObsidianExportService
 {
     private readonly ReadingStateService _reading;
     private readonly string _fallbackDir;
+    private readonly AuthenticationStateProvider _auth;
 
-    public ObsidianExportService(ReadingStateService reading, IWebHostEnvironment env)
+    public ObsidianExportService(ReadingStateService reading, IWebHostEnvironment env, AuthenticationStateProvider auth)
     {
         _reading = reading;
+        _auth = auth;
         _fallbackDir = Path.Combine(env.ContentRootPath, "App_Data", "exports");
     }
 
-    /// <summary>The folder exports are written to (user-configured path, or the local fallback).</summary>
+    /// <summary>True only for admins: they can choose a server folder and exports are written there.</summary>
+    public bool WritesToServer => _auth.GetAuthenticationStateAsync().GetAwaiter().GetResult().User.IsInRole("Admin");
+
+    /// <summary>The folder an admin's exports are written to (configured path, or the local fallback).</summary>
     public string TargetDir =>
         string.IsNullOrWhiteSpace(_reading.ObsidianExportPath) ? _fallbackDir : _reading.ObsidianExportPath!;
 
-    /// <summary>Writes "AiPulse Reading List.md" to the target folder and returns the full file path.</summary>
-    public string ExportReadingList()
+    /// <summary>Exports "AiPulse Reading List.md". Returns the server path written, or null when it was sent as a download.</summary>
+    public Task<string?> ExportReadingListAsync(IJSRuntime js) =>
+        DeliverAsync("AiPulse Reading List.md", BuildMarkdown(_reading.Bookmarks), js);
+
+    private async Task<string?> DeliverAsync(string fileName, string markdown, IJSRuntime js)
     {
-        var dir = TargetDir;
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, "AiPulse Reading List.md");
-        File.WriteAllText(path, BuildMarkdown(_reading.Bookmarks), Encoding.UTF8);
-        return path;
+        if (WritesToServer)
+        {
+            var dir = TargetDir;
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, fileName);
+            await File.WriteAllTextAsync(path, markdown, Encoding.UTF8);
+            return path;
+        }
+
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/productivity.js");
+        await module.InvokeVoidAsync("downloadText", fileName, markdown, "text/markdown;charset=utf-8");
+        return null;
     }
 
     private static string BuildMarkdown(IReadOnlyList<BookmarkItem> items)
@@ -67,15 +89,9 @@ public sealed class ObsidianExportService
         return sb.ToString();
     }
 
-    /// <summary>Writes "AiPulse Learning Notes.md" - your own per-module takeaways, not the module content itself (that's static data, not worth exporting). Only modules with a note or a self-check answer are included, so this stays a personal notebook rather than a dump of the whole roadmap.</summary>
-    public string ExportLearningNotes(IReadOnlyList<LearningModule> modules)
-    {
-        var dir = TargetDir;
-        Directory.CreateDirectory(dir);
-        var path = Path.Combine(dir, "AiPulse Learning Notes.md");
-        File.WriteAllText(path, BuildLearningMarkdown(modules), Encoding.UTF8);
-        return path;
-    }
+    /// <summary>Exports "AiPulse Learning Notes.md" - your own per-module takeaways, not the module content itself (that's static data, not worth exporting). Only modules with a note or a self-check answer are included, so this stays a personal notebook rather than a dump of the whole roadmap.</summary>
+    public Task<string?> ExportLearningNotesAsync(IReadOnlyList<LearningModule> modules, IJSRuntime js) =>
+        DeliverAsync("AiPulse Learning Notes.md", BuildLearningMarkdown(modules), js);
 
     private string BuildLearningMarkdown(IReadOnlyList<LearningModule> modules)
     {

@@ -40,6 +40,9 @@ public partial class Explore
     /// an operator tool: only signed-in admins ever see it or can reach its actions. Everyone else gets the public tabs only.</summary>
     private bool _isAdmin;
 
+    /// <summary>Forcing a refresh spends the server's quota with Hugging Face and GitHub, so anonymous visitors only ever read the cache.</summary>
+    private bool _signedIn;
+
     private IEnumerable<(string Key, string Label, string Icon)> VisibleSections =>
         (Kb.Packs.AiEnabled ? Sections : Sections.Where(s => s.Key == "github")).Where(s => s.Key != "try" || _isAdmin);
 
@@ -137,7 +140,9 @@ public partial class Explore
 
     protected override async Task OnInitializedAsync()
     {
-        _isAdmin = AuthState is not null && (await AuthState).User.IsInRole("Admin");
+        var user = AuthState is null ? null : (await AuthState).User;
+        _isAdmin = user?.IsInRole("Admin") == true;
+        _signedIn = user?.Identity?.IsAuthenticated == true;
 
         if (TabParam is not null && ValidSections.Contains(TabParam) && (Kb.Packs.AiEnabled || TabParam == "github") && (TabParam != "try" || _isAdmin))
             _section = TabParam;
@@ -165,7 +170,7 @@ public partial class Explore
     {
         _modelsLoading = true;
         StateHasChanged();
-        try { (_models, _datasets) = await HuggingFace.GetTrendingAsync(force); }
+        try { (_models, _datasets) = await HuggingFace.GetTrendingAsync(force && _signedIn); }
         finally { _modelsLoading = false; StateHasChanged(); }
     }
 
@@ -173,7 +178,7 @@ public partial class Explore
     {
         _reposLoading = true;
         StateHasChanged();
-        try { _repos = await GitHubTrending.GetTrendingReposAsync(_since, force); }
+        try { _repos = await GitHubTrending.GetTrendingReposAsync(_since, force && _signedIn); }
         finally { _reposLoading = false; StateHasChanged(); }
     }
 
@@ -181,7 +186,7 @@ public partial class Explore
     {
         _developersLoading = true;
         StateHasChanged();
-        try { _developers = await GitHubTrending.GetTrendingDevelopersAsync(_since, force); }
+        try { _developers = await GitHubTrending.GetTrendingDevelopersAsync(_since, force && _signedIn); }
         finally { _developersLoading = false; StateHasChanged(); }
     }
 
@@ -189,7 +194,7 @@ public partial class Explore
     {
         _ggufLoading = true;
         StateHasChanged();
-        try { _ggufModels = await HuggingFace.GetTrendingGgufAsync(force); }
+        try { _ggufModels = await HuggingFace.GetTrendingGgufAsync(force && _signedIn); }
         finally { _ggufLoading = false; StateHasChanged(); }
     }
 

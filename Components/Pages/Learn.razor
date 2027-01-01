@@ -722,9 +722,8 @@
 
     private async Task ExportNotes()
     {
-        var path = Export.ExportLearningNotes(Kb.Learning);
-        Toasts.Show($"Exported to {path}");
-        await Task.CompletedTask;
+        var path = await Export.ExportLearningNotesAsync(Kb.Learning, JS);
+        Toasts.Show(path is null ? "Downloaded your learning notes." : $"Exported to {path}");
     }
 
     private HashSet<string> TrendingTags() =>

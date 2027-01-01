@@ -444,6 +444,9 @@ public partial class News
 
     private async Task Load(bool force)
     {
+        // Skipping the cache re-polls every source, so it is an account action: hiding the Refresh button is not enough, because
+        // the "r" key and "Try again" come through here too. A visitor's request is served from the cache like any page load.
+        force &= _userId is not null;
         _loading = true;
         _loadError = null;
         try

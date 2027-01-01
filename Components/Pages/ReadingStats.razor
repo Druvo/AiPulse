@@ -6,6 +6,7 @@
 @inject ObsidianExportService Export
 @inject NavigationManager Nav
 @inject ToastService Toasts
+@inject IJSRuntime JS
 @inject CommentService CommentsSvc
 @inject ReadItLaterImportService ReadItLater
 
@@ -546,10 +547,10 @@ else
         ImageUrl = b.ImageUrl
     };
 
-    private void ExportNow()
+    private async Task ExportNow()
     {
-        var path = Export.ExportReadingList();
-        Toasts.Show($"Exported {Reading.Bookmarks.Count} item(s) to {path}");
+        var path = await Export.ExportReadingListAsync(JS);
+        Toasts.Show(path is null ? $"Downloaded {Reading.Bookmarks.Count} item(s)." : $"Exported {Reading.Bookmarks.Count} item(s) to {path}");
     }
 
     private (List<BookmarkItem> Page, int Total) GetSavedPage(List<BookmarkItem> filtered)

@@ -33,10 +33,13 @@
 {
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <span class="text-muted x-small">Hugging Face - @LastUpdatedLabel(HuggingFace.LastUpdated)</span>
-        <button class="btn btn-sm btn-outline-secondary" disabled="@_modelsLoading" @onclick="() => LoadModelsAsync(force: true)">
-            @if (_modelsLoading) { <span class="spinner"></span> } else { <Icon Name="refresh" Size="13" /> }
-            Refresh
-        </button>
+        @if (_signedIn)
+        {
+            <button class="btn btn-sm btn-outline-secondary" disabled="@_modelsLoading" @onclick="() => LoadModelsAsync(force: true)">
+                @if (_modelsLoading) { <span class="spinner"></span> } else { <Icon Name="refresh" Size="13" /> }
+                Refresh
+            </button>
+        }
     </div>
     <FilterBar>
         <div class="input-group" style="max-width: 420px;">
@@ -235,10 +238,13 @@ else if (_section == "github")
                     else
                     {
                         <span class="text-muted x-small">@LastUpdatedLabel(GitHubTrending.GetRepoLastUpdated(_since))</span>
-                        <button class="btn btn-sm btn-outline-secondary" disabled="@_reposLoading" @onclick="() => LoadReposAsync(force: true)">
-                            @if (_reposLoading) { <span class="spinner"></span> } else { <Icon Name="refresh" Size="13" /> }
-                            Refresh
-                        </button>
+                        @if (_signedIn)
+                        {
+                            <button class="btn btn-sm btn-outline-secondary" disabled="@_reposLoading" @onclick="() => LoadReposAsync(force: true)">
+                                @if (_reposLoading) { <span class="spinner"></span> } else { <Icon Name="refresh" Size="13" /> }
+                                Refresh
+                            </button>
+                        }
                     }
                     <button class="btn btn-sm btn-outline-secondary" title="Browse past trending days" aria-label="Browse past trending days" aria-expanded="@(_showHistoryCalendar ? "true" : "false")" @onclick="() => _showHistoryCalendar = !_showHistoryCalendar">
                         <Icon Name="calendar" Size="13" />
@@ -332,10 +338,13 @@ else if (_section == "github")
                 <h6 class="section-title mb-0"><Icon Name="user" Size="16" /> Trending Developers</h6>
                 <div class="d-flex align-items-center gap-2">
                     <span class="text-muted x-small">@LastUpdatedLabel(GitHubTrending.GetDevLastUpdated(_since))</span>
-                    <button class="btn btn-sm btn-outline-secondary" disabled="@_developersLoading" @onclick="() => LoadDevelopersAsync(force: true)">
-                        @if (_developersLoading) { <span class="spinner"></span> } else { <Icon Name="refresh" Size="13" /> }
-                        Refresh
-                    </button>
+                    @if (_signedIn)
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@_developersLoading" @onclick="() => LoadDevelopersAsync(force: true)">
+                            @if (_developersLoading) { <span class="spinner"></span> } else { <Icon Name="refresh" Size="13" /> }
+                            Refresh
+                        </button>
+                    }
                 </div>
             </div>
             @foreach (var d in _developers.Skip((_devPage - 1) * _devPageSize).Take(_devPageSize))

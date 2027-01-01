@@ -156,7 +156,7 @@ Set these in the in-app **Settings** page (stored per-user in `App_Data/users/{u
 - **Outbound webhook** — a Slack/Discord/generic URL for release + watchlist alerts; auto-detected by URL, with a "send test" button.
 - **Fever API password** — a separate password (not your login) for mobile RSS apps; the app then shows the server URL, username, and this password to paste into your client.
 - **Dashboard widgets** — add/remove iframe or HTML embeds shown on the Dashboard.
-- **Obsidian export folder** — where **Export to Obsidian** writes `AiPulse Reading List.md` (leave blank to use `App_Data/exports`).
+- **Obsidian export folder** — where **Export to Obsidian** writes `AiPulse Reading List.md` (leave blank to use `App_Data/exports`). Only admins can set it, since it is a path on the server; other members get the note as a browser download.
 
 ---
 
