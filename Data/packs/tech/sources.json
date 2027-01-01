@@ -1,0 +1,112 @@
+[
+  {
+    "Name": "Hacker News · front page",
+    "Url": "https://hnrss.org/frontpage?points=100",
+    "Category": "Community",
+    "Note": "Hacker News stories with at least 100 points.",
+    "ContentType": "Discussion",
+    "Level": "Intermediate",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "Lobsters",
+    "Url": "https://lobste.rs/rss",
+    "Category": "Community",
+    "Note": "Computing-focused link discussion with little noise.",
+    "ContentType": "Discussion",
+    "Level": "Advanced",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "Ars Technica",
+    "Url": "https://feeds.arstechnica.com/arstechnica/index",
+    "Category": "News",
+    "Note": "In-depth technology, science and policy reporting.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "The Verge",
+    "Url": "https://www.theverge.com/rss/index.xml",
+    "Category": "News",
+    "Note": "Consumer technology and platform news.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "TechCrunch",
+    "Url": "https://techcrunch.com/feed/",
+    "Category": "News",
+    "Note": "Companies, launches and funding.",
+    "ContentType": "News",
+    "Level": "Beginner",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "InfoQ",
+    "Url": "https://feed.infoq.com/",
+    "Category": "News",
+    "Note": "Software architecture and engineering practice.",
+    "ContentType": "News",
+    "Level": "Advanced",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "The Register",
+    "Url": "https://www.theregister.com/headlines.atom",
+    "Category": "News",
+    "Note": "Enterprise IT, outages and vulnerabilities.",
+    "ContentType": "News",
+    "Level": "Intermediate",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "GitHub Changelog",
+    "Url": "https://github.blog/changelog/feed/",
+    "Category": "News",
+    "Note": "What changed on GitHub, including deprecations.",
+    "ContentType": "News",
+    "Level": "Intermediate",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "The Pragmatic Engineer",
+    "Url": "https://newsletter.pragmaticengineer.com/feed",
+    "Category": "Community",
+    "Note": "How the software industry and engineering teams work.",
+    "ContentType": "News",
+    "Level": "Intermediate",
+    "Tags": [
+      "Tech"
+    ]
+  },
+  {
+    "Name": "dev.to · programming",
+    "Url": "https://dev.to/feed/tag/programming",
+    "Category": "Community",
+    "Note": "Community write-ups tagged programming.",
+    "ContentType": "Tutorial",
+    "Level": "Beginner",
+    "Tags": [
+      "Tech"
+    ]
+  }
+]

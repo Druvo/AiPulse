@@ -26,7 +26,7 @@ internal static class FeedDeduplicator
     // Z capabilities"), which Jaccard punishes hard even when every word in the shorter title is also in
     // the longer one; traced concrete examples landed on 0.5 as the line between "same story, reworded"
     // (~0.5-0.67 overlap in practice) and "different stories sharing a couple of generic terms" (~0.3).
-    private const double FuzzyDuplicateThreshold = 0.5;
+    internal const double FuzzyDuplicateThreshold = 0.5;
 
     /// <summary>
     /// One item per link, keeping the earliest copy and remembering the other sources. Two searches (or two sources) can return the
@@ -116,7 +116,10 @@ internal static class FeedDeduplicator
     /// </summary>
     private static List<List<FeedItem>> MergeFuzzyDuplicates(List<string> keyOrder, Dictionary<string, List<FeedItem>> groups)
     {
-        var wordSets = keyOrder.ToDictionary(k => k, k => new HashSet<string>(k.Split(' ')));
+        var earliest = keyOrder.ToDictionary(k => k, k => groups[k].Min(i => i.Published));
+        var index = new StoryIndex<string>();
+        foreach (var key in keyOrder) index.Add(key, key, earliest[key]);
+
         var consumed = new HashSet<string>();
         var result = new List<List<FeedItem>>();
 
@@ -124,21 +127,10 @@ internal static class FeedDeduplicator
         {
             if (!consumed.Add(key)) continue; // already folded into an earlier bucket
             var combined = new List<FeedItem>(groups[key]);
-            var earliest = groups[key].Min(i => i.Published);
 
-            foreach (var otherKey in keyOrder)
-            {
-                if (otherKey == key || consumed.Contains(otherKey)) continue;
-
-                var otherEarliest = groups[otherKey].Min(i => i.Published);
-                if (Math.Abs((otherEarliest - earliest).TotalDays) > 3) continue;
-
-                if (OverlapCoefficient(wordSets[key], wordSets[otherKey]) >= FuzzyDuplicateThreshold)
-                {
+            foreach (var otherKey in index.Matches(key, earliest[key])) // in keyOrder order
+                if (consumed.Add(otherKey))
                     combined.AddRange(groups[otherKey]);
-                    consumed.Add(otherKey);
-                }
-            }
 
             result.Add(combined);
         }
@@ -148,19 +140,8 @@ internal static class FeedDeduplicator
     /// <summary>Same normalised key the deduplicator groups by (null when the title carries too little signal to dedupe safely).</summary>
     internal static string? TitleKey(string title) => NormalizedTitleKey(title);
 
-    /// <summary>True when two <see cref="TitleKey"/>s are the same story: identical, or word-set overlap at the fuzzy threshold.</summary>
-    internal static bool KeysMatch(string a, string b) =>
-        a == b || OverlapCoefficient(new HashSet<string>(a.Split(' ')), new HashSet<string>(b.Split(' '))) >= FuzzyDuplicateThreshold;
-
     /// <summary>Two items inside this window can be the same story; further apart they are treated as different stories.</summary>
     internal static readonly TimeSpan SameStoryWindow = TimeSpan.FromDays(3);
-
-    private static double OverlapCoefficient(HashSet<string> a, HashSet<string> b)
-    {
-        if (a.Count == 0 || b.Count == 0) return 0;
-        var intersection = a.Count(b.Contains);
-        return (double)intersection / Math.Min(a.Count, b.Count);
-    }
 
     private static List<List<FeedItem>> ClusterByTime(List<FeedItem> items)
     {

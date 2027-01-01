@@ -15,8 +15,8 @@ public sealed class FeedHistoryService
     private readonly string _path;
     private readonly object _lock = new();
     private readonly Dictionary<string, FeedItem> _byLink;
-    // Normalised-title key per stored link, so "have we already got this story?" does not re-tokenise every stored title.
-    private Dictionary<string, (string Key, DateTimeOffset Published)>? _keys;
+    // Stored links filed by title, so "have we already got this story?" does not compare against every stored title.
+    private StoryIndex<string>? _stories;
 
     public FeedHistoryService(IWebHostEnvironment env)
     {
@@ -34,23 +34,13 @@ public sealed class FeedHistoryService
         get { lock (_lock) return _byLink.Values.OrderByDescending(i => i.Published).ToList(); }
     }
 
-    private Dictionary<string, (string Key, DateTimeOffset Published)> EnsureKeys()
+    private StoryIndex<string> EnsureStories()
     {
-        if (_keys is not null) return _keys;
-        _keys = new();
+        if (_stories is not null) return _stories;
+        _stories = new();
         foreach (var (link, item) in _byLink)
-            if (FeedDeduplicator.TitleKey(item.Title) is { } k) _keys[link] = (k, item.Published);
-        return _keys;
-    }
-
-    private static string? FindSameStory(Dictionary<string, (string Key, DateTimeOffset Published)> keys, string key, DateTimeOffset published)
-    {
-        foreach (var (link, other) in keys)
-        {
-            if ((other.Published - published).Duration() > FeedDeduplicator.SameStoryWindow) continue;
-            if (FeedDeduplicator.KeysMatch(key, other.Key)) return link;
-        }
-        return null;
+            if (FeedDeduplicator.TitleKey(item.Title) is { } k) _stories.Add(link, k, item.Published);
+        return _stories;
     }
 
     /// <summary>Adds any not-yet-seen items (by link) and prunes anything older than the retention window.</summary>
@@ -60,7 +50,7 @@ public sealed class FeedHistoryService
         lock (_lock)
         {
             changed = false;
-            var keys = EnsureKeys();
+            var stories = EnsureStories();
             foreach (var item in items)
             {
                 if (string.IsNullOrEmpty(item.Link) || _byLink.ContainsKey(item.Link))
@@ -70,7 +60,7 @@ public sealed class FeedHistoryService
                 // first copy has dropped out of its own feed) used to be stored as a second item, so it showed up twice. Fold it
                 // into the stored copy instead, remembering the extra source the way the live "+N" badge does.
                 var key = FeedDeduplicator.TitleKey(item.Title);
-                if (key is not null && FindSameStory(keys, key, item.Published) is { } existingLink)
+                if (key is not null && stories.Matches(key, item.Published).FirstOrDefault() is { } existingLink)
                 {
                     var existing = _byLink[existingLink];
                     var known = existing.AlsoSeenOn.Append(existing.SourceName);
@@ -83,7 +73,7 @@ public sealed class FeedHistoryService
                 }
 
                 _byLink[item.Link] = item;
-                if (key is not null) keys[item.Link] = (key, item.Published);
+                if (key is not null) stories.Add(item.Link, key, item.Published);
                 changed = true;
             }
 
@@ -91,7 +81,7 @@ public sealed class FeedHistoryService
             foreach (var key in _byLink.Where(kv => kv.Value.Published < cutoff).Select(kv => kv.Key).ToList())
             {
                 _byLink.Remove(key);
-                keys.Remove(key);
+                stories.Remove(key);
                 changed = true;
             }
 
@@ -111,11 +101,11 @@ public sealed class FeedHistoryService
         lock (_lock)
         {
             var kept = new Dictionary<string, FeedItem>();
-            var keys = new Dictionary<string, (string Key, DateTimeOffset Published)>();
+            var stories = new StoryIndex<string>();
             foreach (var item in _byLink.Values.OrderBy(i => i.Published))
             {
                 var key = FeedDeduplicator.TitleKey(item.Title);
-                if (key is not null && FindSameStory(keys, key, item.Published) is { } keptLink)
+                if (key is not null && stories.Matches(key, item.Published).FirstOrDefault() is { } keptLink)
                 {
                     var existing = kept[keptLink];
                     var known = existing.AlsoSeenOn.Append(existing.SourceName);
@@ -125,14 +115,14 @@ public sealed class FeedHistoryService
                     continue;
                 }
                 kept[item.Link] = item;
-                if (key is not null) keys[item.Link] = (key, item.Published);
+                if (key is not null) stories.Add(item.Link, key, item.Published);
             }
 
             if (folded > 0)
             {
                 _byLink.Clear();
                 foreach (var (link, item) in kept) _byLink[link] = item;
-                _keys = keys;
+                _stories = stories;
                 Save();
             }
         }
@@ -147,7 +137,7 @@ public sealed class FeedHistoryService
         lock (_lock)
         {
             var doomed = _byLink.Where(kv => remove(kv.Value)).Select(kv => kv.Key).ToList();
-            foreach (var link in doomed) { _byLink.Remove(link); _keys?.Remove(link); }
+            foreach (var link in doomed) { _byLink.Remove(link); _stories?.Remove(link); }
             removed = doomed.Count;
             if (removed > 0) Save();
         }

@@ -14,6 +14,11 @@ public class PackContentTests
 
     public static IEnumerable<object[]> PackIds => Directory.GetDirectories(PacksDir).Select(d => new object[] { Path.GetFileName(d) });
 
+    // A pack may be feeds only (general tech news has no syllabus). One that teaches anything has to do it properly.
+    private static bool IsFeedsOnly(string pack) => !PackService.KnowledgeFiles.Any(f => File.Exists(Path.Combine(PacksDir, pack, f)));
+
+    public static IEnumerable<object[]> TeachingPackIds => PackIds.Where(p => !IsFeedsOnly((string)p[0]));
+
     private static List<T> Read<T>(string pack, string file)
     {
         var path = Path.Combine(PacksDir, pack, file);
@@ -24,7 +29,7 @@ public class PackContentTests
     public void The_starter_packs_are_present()
     {
         var ids = Directory.GetDirectories(PacksDir).Select(Path.GetFileName).ToHashSet();
-        Assert.Superset(new HashSet<string?> { "web", "dotnet", "python", "devops", "security" }, ids);
+        Assert.Superset(new HashSet<string?> { "web", "dotnet", "python", "devops", "security", "tech" }, ids);
     }
 
     [Theory, MemberData(nameof(PackIds))]
@@ -59,10 +64,10 @@ public class PackContentTests
             Assert.False(string.IsNullOrWhiteSpace(s.Note), $"{id}/{s.Name}: describe the feed in a sentence");
             Assert.True(s.Enabled);
         }
-        Assert.Contains(sources, s => s.ContentType == "Release");   // every pack should surface new versions too
+        if (!IsFeedsOnly(id)) Assert.Contains(sources, s => s.ContentType == "Release");   // a topic pack should surface new versions too
     }
 
-    [Theory, MemberData(nameof(PackIds))]
+    [Theory, MemberData(nameof(TeachingPackIds))]
     public void The_glossary_is_unique_complete_and_every_related_term_resolves(string id)
     {
         var terms = Read<GlossaryTerm>(id, "glossary.json");
@@ -84,7 +89,7 @@ public class PackContentTests
         }
     }
 
-    [Theory, MemberData(nameof(PackIds))]
+    [Theory, MemberData(nameof(TeachingPackIds))]
     public void The_learning_path_has_levels_steps_and_resolvable_terms(string id)
     {
         var modules = Read<LearningModule>(id, "learning.json");
@@ -103,7 +108,7 @@ public class PackContentTests
         }
     }
 
-    [Theory, MemberData(nameof(PackIds))]
+    [Theory, MemberData(nameof(TeachingPackIds))]
     public void The_tools_and_tips_are_filled_in_and_unique(string id)
     {
         var tools = Read<ToolEntry>(id, "tools.json");
