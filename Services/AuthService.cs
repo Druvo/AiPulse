@@ -18,12 +18,10 @@ public sealed class AuthOptions
 
     /// <summary>
     /// Whether self-registration (username/password or OAuth) lands as Pending, needing an Admin to approve
-    /// before the account can sign in. Defaults to false - open registration, auto-approved - per an explicit
-    /// choice made after being shown the risk framing (anyone reaching this instance can create a working
-    /// account immediately). Flip to true in appsettings to restore the original approval-gated behavior
-    /// without a rebuild.
+    /// before the account can sign in. Defaults to true, so that reaching an instance is not enough to get a
+    /// working account on it. Set it to false in appsettings to open registration; no rebuild needed.
     /// </summary>
-    public bool RequireApproval { get; set; }
+    public bool RequireApproval { get; set; } = true;
 
     /// <summary>
     /// Email addresses that are always administrators. When someone signs in through a provider that VERIFIES the address (Google, or

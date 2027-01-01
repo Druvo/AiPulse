@@ -30,6 +30,18 @@ public class SecurityGapsTests : IDisposable
         return users;
     }
 
+    // ---- registration default ----------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_new_signup_waits_for_approval_unless_the_site_says_otherwise()
+    {
+        var users = await MakeUsers(); // options that say nothing about approval
+
+        Assert.True((await users.RegisterAsync("newcomer", "Str0ng-Pass-9!x")).Success);
+
+        Assert.Equal(LoginResult.PendingApproval, (await users.TryLoginAsync("newcomer", "Str0ng-Pass-9!x")).Result);
+    }
+
     // ---- escalating lockout ------------------------------------------------------------------------------------------------------
 
     [Theory]

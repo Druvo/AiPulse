@@ -37,7 +37,7 @@ public class DigestEmailTests : IDisposable
 
     private async Task<(WeeklyDigestSender Sender, ProductivitySettingsService Settings, FeedHistoryService History, UserService Users)> MakeAsync(string? baseUrl = "https://pulse.example.test")
     {
-        var users = new UserService(new UsersFactory(_usersDbPath), Options.Create(new AuthOptions { Username = "" }), _email, NullLogger<UserService>.Instance);
+        var users = new UserService(new UsersFactory(_usersDbPath), Options.Create(new AuthOptions { Username = "", RequireApproval = false }), _email, NullLogger<UserService>.Instance);
         await users.EnsureSchemaAndBootstrapAsync();
         var settings = new ProductivitySettingsService(_prodDb.Db);
         var history = new FeedHistoryService(_env);

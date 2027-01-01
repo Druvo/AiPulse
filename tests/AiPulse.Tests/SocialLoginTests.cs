@@ -25,7 +25,7 @@ public class SocialLoginTests : IDisposable
         Directory.CreateDirectory(_dir);
         var options = new DbContextOptionsBuilder<AiPulseDbContext>().UseSqlite($"Data Source={Path.Combine(_dir, "t.db")}").Options;
         _db = new SimpleFactory(options);
-        _users = new UserService(_db, Options.Create(new AuthOptions { Username = "admin", Password = "Passw0rd!x" }), new NoEmail(), NullLogger<UserService>.Instance);
+        _users = new UserService(_db, Options.Create(new AuthOptions { Username = "admin", Password = "Passw0rd!x", RequireApproval = false }), new NoEmail(), NullLogger<UserService>.Instance);
         _users.EnsureSchemaAndBootstrapAsync().GetAwaiter().GetResult();
     }
 

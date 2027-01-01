@@ -718,10 +718,9 @@ Status tags: ✅ done · 🟢 fits philosophy, no AI needed · 🟡 needs a desi
   and a full audit log (Users.razor gained an admin view of it, plus bulk approve/disable and an
   unlock button). Self-service password reset via emailed link - falls back to logging the link to the
   server console, or an admin-generated link from Users.razor, when no SMTP is configured (mirrors
-  `ISummarizer`'s "optional, standalone by default" pattern). Registration is now open to anyone and
-  auto-approves immediately (no admin gate) - a deliberate choice given this is a self-hosted app the
-  operator controls network access to; `Auth:RequireApproval` can be flipped back to `true` in
-  `appsettings.json` to restore the gate without a rebuild.
+  `ISummarizer`'s "optional, standalone by default" pattern). Anyone can register, and the account waits
+  for an Admin's approval; `Auth:RequireApproval: false` in `appsettings.json` opens registration without
+  a rebuild (it was the default for a while, until 2027-01-01).
 - Basic SEO: almost every page is `[Authorize]`-gated and would just redirect a crawler, so the main
   layout now emits `noindex, nofollow` by default; Login and Register (the only genuinely public pages)
   stay indexable with their own canonical link, description, and Open Graph tags, and `robots.txt`
