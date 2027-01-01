@@ -61,7 +61,7 @@ public sealed class MigrationTests : IDisposable
     }
 
     private static string[] Tables(string path) =>
-        Query(path, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__EFMigrationsHistory%' ORDER BY name").Select(r => (string)r[0]!).ToArray();
+        Query(path, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '__EFMigrations%' ORDER BY name").Select(r => (string)r[0]!).ToArray();
 
     /// <summary>table -> sorted "column type notnull pk" lines (defaults and AUTOINCREMENT are deliberately not compared: tables the
     /// old code made through EnsureCreated never had defaults).</summary>
